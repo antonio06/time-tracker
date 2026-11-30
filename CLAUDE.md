@@ -26,6 +26,7 @@ Si cambias lógica de `*.business.ts`, `*.excel.ts`, `*.mapper.ts`, `*.validatio
 ## Arquitectura (respétala)
 - `pages/<page>/` sigue siempre la misma anatomía: `api/` (api.ts, api-mock.ts, api-real.ts, api-model.ts), `components/`, `*.page.tsx`, `*.vm.ts`, `*.mapper.ts`, `*.business.ts`, `*.excel.ts` (solo en time-tracker: construye el Excel y lo descarga; `exceljs` se carga con `import()` dinámico, nunca con import estático), `*.validations.ts`, `*.spec.ts`, `index.ts`.
 - La UI **nunca** usa modelos de API directamente: siempre pasa por un mapper (model ⇄ vm).
+- Ninguna página importa de otra. Los modelos de API que comparten varias páginas viven en `src/common/api/api-model.ts` (separados de los view models de `src/common/model/`, y fuera del barrel `src/common/index.ts`). El `api/api-model.ts` de cada página los reexporta con `export type { ... } from '@/common/api'`, así que los mappers y los `api*.ts` siguen importando `./api-model`. `UserCredentials` se queda en login y create-account a propósito.
 - `api/api.ts` elige mock o real con `import.meta.env.VITE_IS_MOCK === 'true'`. `api-real.ts` lanza "Not implemented" de momento.
 - Cada ruta renderiza una **scene** (`src/scenes/*.scene.tsx`) que monta layout + providers + page. Rutas en `src/core/router/routes.ts` (`switchRoutes`). Las rutas privadas se envuelven en `ProtectedRoute` (`protected-router.component.tsx`).
 - Contextos: `*-context.ts` (contexto + hook) y `*-provider.tsx` (provider) en archivos separados, por Fast Refresh.
@@ -49,6 +50,7 @@ Si cambias lógica de `*.business.ts`, `*.excel.ts`, `*.mapper.ts`, `*.validatio
 - Las tareas nuevas se crean con una entrada de `workedHours` por día: `createEmptyTrack(getDaysInMonth(month, year).length, month, year)`. La tabla no depende de ello: pinta una celda por día con `getTaskHoursByDay`. Para editar las horas de un día usa `updateTaskHoursByDay` (`time-tracker.business.ts`), que funciona aunque el día falte o esté repetido.
 - El usuario solo vive en memoria: recargar la página cierra la sesión.
 - Con `VITE_IS_MOCK=true` el mes por defecto es noviembre de 2026 (para cuadrar con los datos mock).
+- Para buscar en el código usa la herramienta Grep, no `rg` desde Bash. En Git Bash, `rg` es un `.exe` nativo y MSYS convierte en rutas de Windows los argumentos que empiezan por `/` o por `@/`: `rg "@/common/api" src` busca `@C:/Program Files/Git/common/api` y no encuentra nada, sin dar ningún error. Si necesitas `rg` desde Bash, antepón `MSYS_NO_PATHCONV=1`.
 
 ## Reglas
 - No instales dependencias nuevas sin preguntarme antes.

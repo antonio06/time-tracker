@@ -18,7 +18,7 @@ Before creating files, confirm with the user:
 Then show a short plan (list of files to create or modify) and wait for approval.
 
 ## 2. Files to create in `src/pages/<name>/`
-- `api/api-model.ts`: API interfaces
+- `api/api-model.ts`: API interfaces. If a shape already exists in `src/common/api/api-model.ts`, re-export it (`export type { DashboardModel } from '@/common/api';`) instead of redefining it. Never import from another page
 - `api/api-mock.ts`: `fetch` against `${import.meta.env.VITE_BASE_URL}/api/...`, throw `Error` when `!response.ok`
 - `api/api-real.ts`: same signatures, `throw new Error('Not implemented')`, unused params prefixed with `_`
 - `api/api.ts`: picks mock or real with `import.meta.env.VITE_IS_MOCK === 'true'`
@@ -46,7 +46,7 @@ Then show a short plan (list of files to create or modify) and wait for approval
 ## 5. Verify
 Run and fix until all pass:
 1. `npm run lint`
-2. `npx vitest run`
+2. `npm run test:run` (not `npx vitest run`, which fails on Windows with a lowercase drive letter)
 3. `npm run build`
 
 Finally, document the new route and endpoints in the README (Routing, Mock API and Testing tables, plus a Work log line), and summarize the created files to the user.

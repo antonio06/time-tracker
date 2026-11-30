@@ -112,6 +112,7 @@ npm run dev
 │       └── routes.ts
 └── src/
     ├── common/
+    │   ├── api/                  # API models shared across pages (each page re-exports them)
     │   ├── components/           # Shared UI: alert, header, footer, table
     │   ├── context/              # React contexts (see below)
     │   ├── helpers/              # Date utilities and the totals shared by the table and the Excel
@@ -140,7 +141,7 @@ pages/time-tracker/
 │   ├── api.ts                    # Public API: picks mock or real based on VITE_IS_MOCK
 │   ├── api-mock.ts               # Calls the mock server
 │   ├── api-real.ts               # Real API (not implemented yet)
-│   └── api-model.ts              # Shapes returned by the API
+│   └── api-model.ts              # Shapes returned by the API (re-exported from @/common/api when shared)
 ├── components/                   # Page-specific components
 ├── *.page.tsx                    # Page component (state and orchestration)
 ├── *.vm.ts                       # View models used by the UI
@@ -218,6 +219,8 @@ UserProvider
 The time tracker page works like a document: every change is applied to local state only, and pressing **Save** sends the whole month to the server in a single `PUT`. The server replaces all tasks of that month, which also creates new tasks and removes deleted ones. The page then reloads the month from the server.
 
 ## Data model
+
+Defined once in `src/common/api/api-model.ts` and re-exported by the time tracker and the yearly summary.
 
 ```typescript
 interface DashboardModel {
@@ -311,10 +314,10 @@ import { Header } from '@/common/components/header';
 - **`dateId` is 0-based**: `dateId: 0` is the 1st of the month.
 - **New tasks** should have one `workedHours` entry per day. Use `createEmptyTrack(getDaysInMonth(month, year).length, month, year)`. The table and editing no longer depend on it: each row renders one cell per day of the month, and `updateTaskHoursByDay` creates the entry of a missing day.
 - **Task ids for new tasks are generated on the client** (`Date.now() + Math.random()`). That's fine for the mock, but a real backend should assign ids when saving.
+- **Searching with `rg` from Git Bash on Windows can silently find nothing.** `rg` is a native `.exe`, and MSYS turns arguments that start with `/` or `@/` into Windows paths before passing them: `rg "@/common/api" src` actually searches for `@C:/Program Files/Git/common/api`, so it finds nothing and reports no error. Prefix the command with `MSYS_NO_PATHCONV=1` (or use your editor's search). Arguments that only contain a slash, like `src/pages` or `from '@/pages`, are not converted.
 
 ## Backlog
 
-- [ ] `DashboardModel`/`WorkedHoursModel` are duplicated in `time-tracker/api/api-model.ts` and `yearly-summary/api/api-model.ts`, but both pages consume the same server response. Share a single API model in `common` (pages must not import from each other). Also evaluate sharing the identical `User`/`UserCredentials` API models of login and create-account, keeping their view models separate.
 - [ ] Add a year selector: today only the month can change, so other years can't be viewed or summarized.
 - [ ] Add a GitHub Actions workflow that runs lint, tests and build on every push.
 - [ ] Show a loading state in the yearly summary instead of 0.00 while the data loads.
@@ -324,6 +327,7 @@ import { Header } from '@/common/components/header';
 ## Work log
 
 ### 2026-11-30
+- Unified the duplicated API models (type-only change, no behavior changes). `DashboardModel`/`WorkedHoursModel` of the time tracker and the yearly summary were identical field by field (same names, types and order, nothing optional), and so were `User`/`UserCredentials` of login and create-account (the only difference was a missing final newline). `DashboardModel`, `WorkedHoursModel` and `User` now live once in the new `src/common/api/api-model.ts` (barrel `src/common/api/index.ts`). It is a separate folder from `src/common/model`, which keeps only the view models, and it is not exported from `src/common/index.ts`, so `@/common` does not expose API models to the UI. Each page keeps its `api/api-model.ts`, so the page anatomy does not change and the API files, mappers and specs import the same paths as before. The file now re-exports the shared types with `export type { ... } from '@/common/api'` (`verbatimModuleSyntax` requires `export type`), so a page whose endpoint ever returns a different shape only has to replace that line with its own interface. `User` is shared because both endpoints return the same user (`mapWorkerToUser` in the mock). `UserCredentials` is still defined in login and create-account on purpose: it is identical today, and the mock reads both bodies with the same type, but they are the bodies of two different requests and sign-up will probably need more fields. A comment in both files says so. The view models (`login.vm.ts`, `create-account.vm.ts` and the `User` of `user-context.ts`) did not change, and neither did `server-mock`, which does not import these types. Checks: `npm run lint`, `npm run test:run` (still 13 files and 83 tests) and `npm run build` pass, and the 13 files of `dist/assets` are byte-identical (sha256) to a build made before the change. `rg` finds `DashboardModel` and `WorkedHoursModel` defined only in `src/common/api/api-model.ts`, only the 4 `api/api-model.ts` import `@/common/api`, and no page imports another page (`@/pages/<other page>`, the `@/pages` barrel or `../../`). While checking, `rg "@/common/api" src` run from Git Bash found nothing, although the 4 re-exports are there: `rg` is a native `.exe`, and MSYS turns arguments that start with `/` or `@/` into Windows paths (`@C:/Program Files/Git/common/api`), so the search silently matches nothing. Checked by printing the arguments a native program receives. Patterns that don't start that way, like `from '@/pages/...` in the cross-page check, are passed unchanged, so that check was valid; it was run again with `MSYS_NO_PATHCONV=1`, with a positive control (the yearly summary's import of its own `@/pages/yearly-summary/...`) and a negative one. Added to the Gotchas of the README and `CLAUDE.md`, which now says to search with the Grep tool or prefix `rg` with `MSYS_NO_PATHCONV=1`. The `new-page` skill now says to re-export a shape that already exists in `@/common/api` instead of redefining it, and its verify step uses `npm run test:run` instead of `npx vitest run`, which fails on Windows with a lowercase drive letter. `CLAUDE.md` now records where shared API models live and that pages must not import from each other. The backlog item was removed.
 - Moved the Vitest globals types to their own tsconfig for the specs. `tsconfig.app.json` now has `"types": ["vite/client"]` and `"exclude": ["src/**/*.spec.ts"]`. The new `tsconfig.test.json` extends it and only includes `src/**/*.spec.ts`, with `"types": ["vite/client", "vitest/globals"]` (the array replaces the inherited one, it is not merged), its own `tsBuildInfoFile` (`tsconfig.test.tsbuildinfo`) and `"exclude": []`, because `include` and `exclude` are inherited when they are not set, and the inherited exclude would leave the project empty. `tsconfig.json` now references it, so `tsc -b` still type-checks the specs and Vite's `resolve.tsconfigPaths` still resolves `@/` in them. `--listFilesOnly` shows that the app project has no spec and no `vitest/globals.d.ts`, and the test project has the 13 specs and `vitest/globals.d.ts`. Checked with two probes, undone with `git restore`: a `describe` in `time-tracker.business.ts` makes `npm run build` fail with `Cannot find name 'describe'` (TS2593), and `const x: number = 'a'` in a spec makes it fail with TS2322. ESLint is not type-aware, so it was not affected: it still lints the 13 specs. `vite.config.ts` and the tests did not change: still 13 files and 83 tests. The backlog item was removed.
 - Enabled Vitest globals. `vite.config.ts` now has `test: { globals: true }` and a `/// <reference types="vitest/config" />` line, which adds `test` to Vite's `UserConfig` type so `tsc -b` accepts it (`defineConfig` still comes from `vite`). `tsconfig.app.json` now has `"types": ["vite/client", "vitest/globals"]`. The `import { ... } from 'vitest'` line was removed from all 13 specs. Nothing else in the tests changed: still 13 files and 83 tests. ESLint needed no changes, because `tseslint.configs.recommended` turns off `no-undef` for TypeScript files. Since `tsconfig.app.json` covers all of `src`, the global test types are also visible to non-test files when type-checking, but they are not defined at runtime outside Vitest. `CLAUDE.md` now says not to import them from `'vitest'`. The backlog item was removed.
 
