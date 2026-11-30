@@ -1,4 +1,3 @@
-import { describe, it, expect } from 'vitest';
 import * as vm from '@/common/model';
 import { getTaskHoursByDay, getDayTotal, getTaskTotal, getMonthTotal } from './totals-helpers';
 

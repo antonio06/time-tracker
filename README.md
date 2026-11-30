@@ -282,7 +282,9 @@ Unit tests cover the pure logic of the app:
 | `time-helpers.spec.ts` | Days of the month, day labels and weekend detection |
 | `common-helpers.spec.ts` | Month names |
 | `login.validations.spec.ts` | Login form validation |
+| `login.mapper.spec.ts` | User API model → view model, and login credentials view model → API model |
 | `create-account.validations.spec.ts` | Create account form validation |
+| `create-account.mapper.spec.ts` | User API model → view model, and account credentials view model → API model (`confirmPassword` is not sent) |
 
 ```bash
 npm run test        # watch mode
@@ -310,7 +312,7 @@ import { Header } from '@/common/components/header';
 
 ## Backlog
 
-- [ ] Use Vitest globals (`test.globals: true` + `vitest/globals` in tsconfig) and remove the `describe`/`it`/`expect` imports from every spec. Keep all specs consistent.
+- [ ] Vitest globals types are visible in all of `src` (tsconfig.app.json). Move them to a separate tsconfig for the specs (e.g. `tsconfig.test.json` with `vitest/globals`, excluding `*.spec.ts` from the app config) so app code can't use `describe`/`expect` by mistake.
 - [ ] `DashboardModel`/`WorkedHoursModel` are duplicated in `time-tracker/api/api-model.ts` and `yearly-summary/api/api-model.ts`, but both pages consume the same server response. Share a single API model in `common` (pages must not import from each other). Also evaluate sharing the identical `User`/`UserCredentials` API models of login and create-account, keeping their view models separate.
 - [ ] Add a year selector: today only the month can change, so other years can't be viewed or summarized.
 - [ ] Add a GitHub Actions workflow that runs lint, tests and build on every push.
@@ -319,6 +321,9 @@ import { Header } from '@/common/components/header';
 - [ ] Session and API security. Mock server: on login, create a session and set a cookie (`HttpOnly`, `SameSite=Lax`; `Secure` in production); add `GET /api/me` (401 without session) and `POST /api/logout`. Add an auth middleware so every data endpoint (`dashboard`, `summary`…) returns 401 without a valid session; only login, create-account and logout are public. Remove `userId` from the query params and always use the user of the session, so a user can only access their own data. Client: restore the user on startup via `/api/me`, show a "checking session" state so `ProtectedRoute` doesn't flash the login, call `/api/logout` on logout, and redirect to login on any 401. Use the Vite dev proxy for `/api`. Never store the session in localStorage or a JS-readable cookie. Tests: each protected endpoint without a session → 401; login OK / wrong password; logout invalidates the session.
 
 ## Work log
+
+### 2026-11-30
+- Enabled Vitest globals. `vite.config.ts` now has `test: { globals: true }` and a `/// <reference types="vitest/config" />` line, which adds `test` to Vite's `UserConfig` type so `tsc -b` accepts it (`defineConfig` still comes from `vite`). `tsconfig.app.json` now has `"types": ["vite/client", "vitest/globals"]`. The `import { ... } from 'vitest'` line was removed from all 13 specs. Nothing else in the tests changed: still 13 files and 83 tests. ESLint needed no changes, because `tseslint.configs.recommended` turns off `no-undef` for TypeScript files. Since `tsconfig.app.json` covers all of `src`, the global test types are also visible to non-test files when type-checking, but they are not defined at runtime outside Vitest. `CLAUDE.md` now says not to import them from `'vitest'`. The backlog item was removed.
 
 ### 2026-11-27
 - Added the yearly summary page (`/yearly-summary`, protected, with header and footer). It shows two figures for the year of `TimeContext` in a `<dl>`: the total hours worked in the year and the average hours per working day, that is, the total divided by the Monday-to-Friday days of the whole year (261 in 2026). The average counts every working day of the year, also the ones still to come and bank holidays. Both figures are shown with `getRoundPerTwoDigits`, which the table barrel now exports. The new mock endpoint `GET /api/summary?userId=&yearId=` returns every task of the user in that year, or `400` if a parameter is missing or not an integer. `yearly-summary.business.ts` calculates the figures with the helpers of `@/common/helpers` (`getDaysInMonth`, `isWeekend` and `getTaskTotal`), so, like the table, it only counts the days of each task's month and includes weekend hours. It also leaves out tasks of other years and tasks with a month outside 1–12, because `getDaysInMonth(13, year)` would return the days of January of the next year. The mapper maps the tasks to the shared `DashboardVm`. `TimeProvider` moved from `TimeTrackerScene` to `RouterComponent`, so both pages share the month and year and the time tracker keeps its month when you come back. `UnsavedChangesProvider` stays in the scene. The time tracker has a "Yearly summary" link, which asks for confirmation if there are unsaved changes (the summary only shows saved data), and the summary has a link back. The browser's back button does not ask for confirmation: `useBlocker` needs a data router, and the app uses `BrowserRouter`. With the mock data, 2026 shows 256.20 hours and an average of 0.98. Added `yearly-summary.business.spec.ts` (11 tests) and `yearly-summary.mapper.spec.ts` (3 tests).

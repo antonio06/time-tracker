@@ -1,4 +1,3 @@
-import { describe, it, expect } from 'vitest';
 import * as model from './api';
 import * as vm from './create-account.vm';
 import { mapUserModelToUserVm, mapUserToUserCredentials } from './create-account.mapper';

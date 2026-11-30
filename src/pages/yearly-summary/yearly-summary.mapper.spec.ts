@@ -1,4 +1,3 @@
-import { describe, it, expect } from 'vitest';
 import * as model from './api/api-model';
 import * as vm from '@/common/model';
 import { mapTaskListToVm } from './yearly-summary.mapper';

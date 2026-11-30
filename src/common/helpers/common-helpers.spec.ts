@@ -1,4 +1,3 @@
-import { describe, it, expect } from 'vitest'
 import { getMonthName } from './common-helpers';
 
 describe('common helpers specs', () => {

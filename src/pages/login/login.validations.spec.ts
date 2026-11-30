@@ -1,4 +1,3 @@
-import { describe, it, expect } from 'vitest';
 import { validateUserCredentials } from './login.validations';
 import * as vm from './login.vm';
 

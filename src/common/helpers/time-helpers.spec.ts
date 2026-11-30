@@ -1,4 +1,3 @@
-import { describe, it, expect } from 'vitest'
 import { getDaysInMonth, getShortDayLabel, getLongDayLabel, isWeekend } from './time-helpers';
 
 describe('time helpers specs', () => {
