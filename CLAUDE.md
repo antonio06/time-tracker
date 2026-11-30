@@ -40,7 +40,7 @@ Si cambias lógica de `*.business.ts`, `*.excel.ts`, `*.mapper.ts`, `*.validatio
 - Imports con el alias `@/` (apunta a `src/`), no rutas relativas largas.
 - Estilos: CSS Modules importados como `classes`. Nada de estilos inline ni librerías de CSS nuevas.
 - Hooks con el prefijo `React.` (`React.useState`, `React.useEffect`).
-- Tests: Vitest con `describe`/`it('Should ...')` y comentarios `// Arrange // Act // Assert`. `describe`, `it`, `expect`, `vi`, `beforeEach`, `afterEach`… son globals (`test.globals: true` en `vite.config.ts`, `vitest/globals` en `tsconfig.app.json`): no los importes de `'vitest'`.
+- Tests: Vitest con `describe`/`it('Should ...')` y comentarios `// Arrange // Act // Assert`. `describe`, `it`, `expect`, `vi`, `beforeEach`, `afterEach`… son globals (`test.globals: true` en `vite.config.ts`, `vitest/globals` en `tsconfig.test.json`, que solo incluye los `*.spec.ts`; `tsconfig.app.json` los excluye, así que en el código de la app no existen): no los importes de `'vitest'`.
 - Parámetros sin usar con prefijo `_` (regla de ESLint).
 
 ## Gotchas

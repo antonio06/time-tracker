@@ -291,6 +291,8 @@ npm run test        # watch mode
 npm run test:run    # single run
 ```
 
+`describe`, `it`, `expect`, `vi`… are globals. Their types (`vitest/globals`) are only in `tsconfig.test.json`, which includes the `*.spec.ts` files and extends `tsconfig.app.json`. `tsconfig.app.json` excludes the specs, so app code can't use them. `tsconfig.json` references both, so `npm run build` type-checks the specs too.
+
 ## Path aliases
 
 `@/` points to `src/`, configured in `tsconfig.app.json` (`paths`, no `baseUrl`) and resolved by Vite's native `resolve.tsconfigPaths` option (enabled in `vite.config.ts`):
@@ -312,7 +314,6 @@ import { Header } from '@/common/components/header';
 
 ## Backlog
 
-- [ ] Vitest globals types are visible in all of `src` (tsconfig.app.json). Move them to a separate tsconfig for the specs (e.g. `tsconfig.test.json` with `vitest/globals`, excluding `*.spec.ts` from the app config) so app code can't use `describe`/`expect` by mistake.
 - [ ] `DashboardModel`/`WorkedHoursModel` are duplicated in `time-tracker/api/api-model.ts` and `yearly-summary/api/api-model.ts`, but both pages consume the same server response. Share a single API model in `common` (pages must not import from each other). Also evaluate sharing the identical `User`/`UserCredentials` API models of login and create-account, keeping their view models separate.
 - [ ] Add a year selector: today only the month can change, so other years can't be viewed or summarized.
 - [ ] Add a GitHub Actions workflow that runs lint, tests and build on every push.
@@ -323,6 +324,7 @@ import { Header } from '@/common/components/header';
 ## Work log
 
 ### 2026-11-30
+- Moved the Vitest globals types to their own tsconfig for the specs. `tsconfig.app.json` now has `"types": ["vite/client"]` and `"exclude": ["src/**/*.spec.ts"]`. The new `tsconfig.test.json` extends it and only includes `src/**/*.spec.ts`, with `"types": ["vite/client", "vitest/globals"]` (the array replaces the inherited one, it is not merged), its own `tsBuildInfoFile` (`tsconfig.test.tsbuildinfo`) and `"exclude": []`, because `include` and `exclude` are inherited when they are not set, and the inherited exclude would leave the project empty. `tsconfig.json` now references it, so `tsc -b` still type-checks the specs and Vite's `resolve.tsconfigPaths` still resolves `@/` in them. `--listFilesOnly` shows that the app project has no spec and no `vitest/globals.d.ts`, and the test project has the 13 specs and `vitest/globals.d.ts`. Checked with two probes, undone with `git restore`: a `describe` in `time-tracker.business.ts` makes `npm run build` fail with `Cannot find name 'describe'` (TS2593), and `const x: number = 'a'` in a spec makes it fail with TS2322. ESLint is not type-aware, so it was not affected: it still lints the 13 specs. `vite.config.ts` and the tests did not change: still 13 files and 83 tests. The backlog item was removed.
 - Enabled Vitest globals. `vite.config.ts` now has `test: { globals: true }` and a `/// <reference types="vitest/config" />` line, which adds `test` to Vite's `UserConfig` type so `tsc -b` accepts it (`defineConfig` still comes from `vite`). `tsconfig.app.json` now has `"types": ["vite/client", "vitest/globals"]`. The `import { ... } from 'vitest'` line was removed from all 13 specs. Nothing else in the tests changed: still 13 files and 83 tests. ESLint needed no changes, because `tseslint.configs.recommended` turns off `no-undef` for TypeScript files. Since `tsconfig.app.json` covers all of `src`, the global test types are also visible to non-test files when type-checking, but they are not defined at runtime outside Vitest. `CLAUDE.md` now says not to import them from `'vitest'`. The backlog item was removed.
 
 ### 2026-11-27
