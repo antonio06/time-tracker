@@ -1,7 +1,6 @@
 import React from 'react';
 import * as vm from '@/common/model';
-import { getTaskHoursByDay, getTaskTotal, getLongDayLabel, isWeekend } from '@/common/helpers';
-import { getRoundPerTwoDigits } from './table-business';
+import { getTaskHoursByDay, getTaskTotal, getLongDayLabel, isWeekend, formatHours } from '@/common/helpers';
 import trashIcon from '@/assets/trash.svg';
 import classes from './row-table.module.css';
 
@@ -52,7 +51,7 @@ export const RowTable: React.FC<Props> = ({ track, days, onInputValueNumberChang
         ))
       }
       <td className={classes.total}>
-        {getRoundPerTwoDigits(getTaskTotal(track, days.length))}
+        {formatHours(getTaskTotal(track, days.length))}
       </td>
     </tr>
   )

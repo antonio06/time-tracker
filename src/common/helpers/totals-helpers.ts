@@ -1,7 +1,7 @@
 import * as vm from '@/common/model';
 
 // Totals shared by the table and the Excel export, so both always show the same numbers.
-// They return plain numbers: rounding them for display is up to whoever shows them.
+// They return plain numbers: whoever shows them formats them with formatHours (common-helpers).
 
 // dateId is 0-based, so the days of the month go from 0 to daysInMonth - 1
 const isDayOfMonth = (dateId: number, daysInMonth: number): boolean => dateId >= 0 && dateId < daysInMonth;

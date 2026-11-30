@@ -28,3 +28,8 @@ export const getMonthName = (monthNumber: number) => {
       return '';
   }
 }
+
+// Formats hours for display, always with two decimals (7.5 → '7.50').
+// The totals are calculated as numbers in totals-helpers; this only formats them.
+// 0 and NaN show '0.00'.
+export const formatHours = (value: number): string => value ? value.toFixed(2) : '0.00';
