@@ -317,7 +317,6 @@ import { Header } from '@/common/components/header';
 
 ## Backlog
 
-
 - [ ] Add a year selector: today only the month can change, so other years can't be viewed or summarized.
 - [ ] Add a GitHub Actions workflow that runs lint, tests and build on every push.
 - [ ] Show a loading state in the yearly summary instead of 0.00 while the data loads.

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { TimeTable } from '@/common/components'
-import { ActionsComponent, MonthSelector } from './components';
+import { ActionsComponent, MonthSelector, YearSelector } from './components';
 import { Alert, useHideMessage } from '@/common/components/alert';
 import * as vm from '@/common/model';
 import * as api from './api';
@@ -17,7 +17,7 @@ import classes from './time-tracker.module.css';
 export const TimeTrackerPage: React.FC = () => {
   const [trackerList, setTrackerList] = React.useState<vm.DashboardVm[]>([]);
   const { message, isSuccess, isVisible, hideAlert } = useHideMessage();
-  const { month, year, setMonth } = useTimeContext();
+  const { month, year, setMonth, setYear } = useTimeContext();
   const { user } = useUserContext();
   const { isDirty, setIsDirty } = useUnsavedChangesContext();
 
@@ -49,6 +49,15 @@ export const TimeTrackerPage: React.FC = () => {
       return;
     }
     setMonth(newMonth);
+  };
+
+  const handleYearChange = (newYear: number) => {
+    if (isDirty) {
+      hideAlert('You have unsaved changes. Please save before changing the year.', false, true);
+      return;
+    }
+    // Assuming you have a setYear function in your time context
+    setYear(newYear);
   };
 
   // The yearly summary only shows saved data, and leaving the page discards the local changes
@@ -114,6 +123,7 @@ export const TimeTrackerPage: React.FC = () => {
           <Link to={switchRoutes.yearlySummary} onClick={handleYearlySummaryClick} className={classes.yearlySummaryLink}>Yearly summary</Link>
         </div>
         <MonthSelector onMonthChange={handleMonthChange} />
+        <YearSelector onYearChange={handleYearChange} />
         <ActionsComponent onAddTask={addTask} onGenerateExcelFile={generateExcelFile} onSaveDashboard={saveDashboard} />
       </div>
       <TimeTable trackerList={trackerList} onInputValueNumberChange={handledInputValueNumberChange} onInputValueStringChange={handledInputValueStringChange} onDeleteTask={deleteTask} />
