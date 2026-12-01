@@ -124,5 +124,60 @@ describe('common helpers specs', () => {
       // Assert
       expect(result).toBe('-2.50');
     });
+
+    it('Should round the decimal value, not the binary one (1.005 is stored as 1.00499...)', () => {
+      // Arrange
+      const value = 1.005;
+
+      // Act
+      const result = formatHours(value);
+
+      // Assert
+      expect(result).toBe('1.01');
+    });
+
+    it('Should round half up a positive number stored just below the half', () => {
+      // Arrange
+      const value = 2.675;
+
+      // Act
+      const result = formatHours(value);
+
+      // Assert
+      expect(result).toBe('2.68');
+    });
+
+    it('Should round half away from zero a negative number', () => {
+      // Arrange
+      const value = -2.675;
+
+      // Act
+      const result = formatHours(value);
+
+      // Assert
+      expect(result).toBe('-2.68');
+    });
+
+    it('Should not show a negative zero when a negative number rounds to zero', () => {
+      // Arrange
+      const value = -0.001;
+
+      // Act
+      const result = formatHours(value);
+
+      // Assert
+      expect(result).toBe('0.00');
+    });
+
+    it('Should not add a thousands separator', () => {
+      // Arrange
+      const value = 1234.5;
+
+      // Act
+      const result = formatHours(value);
+
+      // Assert
+      expect(result).toBe('1234.50');
+    });
   });
 });

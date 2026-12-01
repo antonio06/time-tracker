@@ -29,7 +29,20 @@ export const getMonthName = (monthNumber: number) => {
   }
 }
 
+// Created once at module level: building an Intl formatter is expensive (same as in time-helpers).
+// Rounds the decimal value half away from zero (1.005 → '1.01', -2.675 → '-2.68'),
+// unlike toFixed, which rounds the binary value (1.005 → '1.00').
+// signDisplay 'negative' drops the sign of values that round to zero (-0.001 → '0.00'),
+// and useGrouping false keeps '1234.50' instead of '1,234.50'.
+const hoursFormatter = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  roundingMode: 'halfExpand',
+  signDisplay: 'negative',
+  useGrouping: false,
+});
+
 // Formats hours for display, always with two decimals (7.5 → '7.50').
 // The totals are calculated as numbers in totals-helpers; this only formats them.
 // 0 and NaN show '0.00'.
-export const formatHours = (value: number): string => value ? value.toFixed(2) : '0.00';
+export const formatHours = (value: number): string => value ? hoursFormatter.format(value) : '0.00';
