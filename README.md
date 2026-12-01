@@ -8,7 +8,7 @@ A web application to track working hours per task across a monthly calendar, wit
 
 - 🔐 **Login and account creation** with protected routes
 - 📅 **Monthly calendar view** with one column per day of the month
-- 🗓️ **Month selector** to navigate between months
+- 🗓️ **Month and year selectors** to navigate between months and years
 - ✅ **Add, rename and delete tasks** directly in the table
 - ⏱️ **Edit worked hours per day** (weekends are disabled)
 - ➕ **Per-task, per-day and grand totals**, recalculated as you type
@@ -281,7 +281,7 @@ Unit tests cover the pure logic of the app:
 | `yearly-summary.business.spec.ts` | Working days of a year, year total (tasks of other years, invalid months and days outside the month are left out) and average hours per working day |
 | `yearly-summary.mapper.spec.ts` | API model → view model mapping of the tasks of the year |
 | `totals-helpers.spec.ts` | Totals per task, per day and per month, shared by the table and the Excel export |
-| `time-helpers.spec.ts` | Days of the month, day labels and weekend detection |
+| `time-helpers.spec.ts` | Days of the month, day labels, weekend detection and the range of years (`getYearRange`) |
 | `common-helpers.spec.ts` | Month names and hours formatting (two decimals) |
 | `login.validations.spec.ts` | Login form validation |
 | `login.mapper.spec.ts` | User API model → view model, and login credentials view model → API model |
@@ -317,7 +317,10 @@ import { Header } from '@/common/components/header';
 
 ## Backlog
 
-- [ ] Add a year selector: today only the month can change, so other years can't be viewed or summarized.
+- [ ] Finish the year selector (`src/pages/time-tracker/components/year-selector/`). Replace the hardcoded 2025 and 2026 with `getYearRange(FIRST_YEAR, getDefaultYear())`: `getYearRange` is in `common/helpers/time-helpers.ts`, `FIRST_YEAR = 2025` would go in a `years.ts` next to the component (like `months.ts`), and `getDefaultYear` (`common/context/time-context.ts`) is the same reference year as the `TimeProvider` (2026 in mock mode, the current year otherwise), so the selected year is always in the list. Also fix the review findings: import the CSS module as `classes`, remove the leftover comment in `handleYearChange`, remove the `Select year` option (it does nothing when picked), add the missing final newlines, and keep the month and year selects together in the header (with `justify-content: space-between`, the year select sits apart from the month one).
+- [ ] Get the selectable years from the server with `GET /api/years` once there is a real API, instead of generating them on the client from `FIRST_YEAR`. The server knows which years the user has data for (or when the account was created), so the first year would no longer be hardcoded. Add the endpoint to `server-mock/src/` (`index.ts`, `routes.ts`, `api-model.ts`) and to the time tracker's `api/` (mock and real, with its mapper), decide whether the current year is always included even with no data yet, and what the selector shows while loading or on error (e.g. the generated range). Once the session item below is done, it takes the user from the session, not from a `userId` query param.
+- [ ] Ignore stale responses when the month or the year changes quickly. `loadedTrackerList` (`time-tracker.page.tsx`) does not cancel the previous `GET`, so if an older one resolves last, the table shows the tasks of another month under the new title. It happens with quick changes, e.g. the arrow keys on a focused select, which on Windows fire one change per key press. Use an `ignore` flag in the cleanup of the effect, or an `AbortController`. The reload after **Save** calls the same function.
+- [ ] Make the alerts reach screen readers. `Alert` (`common/components/alert/alert.component.tsx`) has no `role="alert"` or `aria-live`, so messages like "You have unsaved changes…" after picking another month or year are not announced: the select just goes back to its value.
 - [ ] Add a GitHub Actions workflow that runs lint, tests and build on every push.
 - [ ] Show a loading state in the yearly summary instead of 0.00 while the data loads.
 - [ ] Fix the rounding edge cases of `formatHours` (`common/helpers/common-helpers.ts`). `toFixed` rounds the binary value, not the decimal one, so `1.005` shows `1.00` and `2.675` shows `2.67` (expected `1.01` and `2.68`), and a value between -0.005 and 0 shows `-0.00`. It only happens with three or more decimals or with negative hours. Add their tests with the fix.
@@ -326,6 +329,10 @@ import { Header } from '@/common/components/header';
 - [ ] Session and API security. Mock server: on login, create a session and set a cookie (`HttpOnly`, `SameSite=Lax`; `Secure` in production); add `GET /api/me` (401 without session) and `POST /api/logout`. Add an auth middleware so every data endpoint (`dashboard`, `summary`…) returns 401 without a valid session; only login, create-account and logout are public. Remove `userId` from the query params and always use the user of the session, so a user can only access their own data. Client: restore the user on startup via `/api/me`, show a "checking session" state so `ProtectedRoute` doesn't flash the login, call `/api/logout` on logout, and redirect to login on any 401. Use the Vite dev proxy for `/api`. Never store the session in localStorage or a JS-readable cookie. Tests: each protected endpoint without a session → 401; login OK / wrong password; logout invalidates the session.
 
 ## Work log
+
+### 2026-12-01
+- Added the year selector (done by Antonio, not by Claude). `YearSelector` (`src/pages/time-tracker/components/year-selector/`) sits next to `MonthSelector` and works the same way: it reads the year from `TimeContext` and calls `onYearChange`, and the page's `handleYearChange` calls `setYear`, unless there are unsaved changes, in which case it shows an alert and the year does not change. The years are hardcoded for now (2025 and 2026). The title, the table, new tasks, **Save**, the Excel export (sheet and file name) and the yearly summary already used the year of `TimeContext`, so they follow the selected year with no other changes. Changing the year makes a single `GET` (the reload effect depends on `loadedTrackerList`, which only changes with the month, the year or the user).
+- Added `getYearRange(firstYear, lastYear)` to `common/helpers/time-helpers.ts` (done by Claude): it returns every year from the first to the last, both included, in ascending order, or `[]` if the first is after the last. It is pure: it doesn't read the current date, the caller passes the last year. It is not used yet: Antonio will replace the hardcoded years of the selector with `getYearRange(FIRST_YEAR, getDefaultYear())`, which uses the same reference year as the `TimeProvider` (2026 in mock mode, the current year otherwise). Added 3 tests to `time-helpers.spec.ts` (a range, a single year and a reversed range), so 12 files and 92 tests (before, 89). Claude reviewed the selector: the fixes still to do are in the backlog item "Finish the year selector", and two older problems found during the review were added to the backlog (stale responses when changing month or year quickly, and alerts not announced to screen readers), together with getting the years from `GET /api/years` when there is a real API. Checks: `npm run lint`, `npm run test:run` and `npm run build` pass.
 
 ### 2026-11-30
 - Updated the README screenshot (`docs/image.png`, same path and name, so the README link did not change). The new one shows the current app: the darker header, footer and button colors, the logged-in user's name (`user1`) and the "Yearly summary" link.

@@ -1,4 +1,4 @@
-import { getDaysInMonth, getShortDayLabel, getLongDayLabel, isWeekend } from './time-helpers';
+import { getDaysInMonth, getShortDayLabel, getLongDayLabel, isWeekend, getYearRange } from './time-helpers';
 
 describe('time helpers specs', () => {
   it('Should return a array with the correct number of days in the month', () => {
@@ -94,6 +94,44 @@ describe('time helpers specs', () => {
 
       // Assert
       expect(result).toEqual([false, false, false, false, false]);
+    });
+  });
+
+  describe('getYearRange', () => {
+    it('Should return every year from the first to the last, both included, in ascending order', () => {
+      // Arrange
+      const firstYear = 2025;
+      const lastYear = 2027;
+
+      // Act
+      const result = getYearRange(firstYear, lastYear);
+
+      // Assert
+      expect(result).toEqual([2025, 2026, 2027]);
+    });
+
+    it('Should return a single year when the first and the last year are the same', () => {
+      // Arrange
+      const firstYear = 2026;
+      const lastYear = 2026;
+
+      // Act
+      const result = getYearRange(firstYear, lastYear);
+
+      // Assert
+      expect(result).toEqual([2026]);
+    });
+
+    it('Should return an empty array when the first year is after the last one', () => {
+      // Arrange
+      const firstYear = 2027;
+      const lastYear = 2025;
+
+      // Act
+      const result = getYearRange(firstYear, lastYear);
+
+      // Assert
+      expect(result).toEqual([]);
     });
   });
 })

@@ -20,3 +20,10 @@ export const getLongDayLabel = (date: Date): string => longDayFormatter.format(d
 
 // getDay() is 0 for Sunday and 6 for Saturday, whatever the locale
 export const isWeekend = (date: Date): boolean => date.getDay() === 0 || date.getDay() === 6;
+
+// Every year from firstYear to lastYear, both included, in ascending order (e.g. 2025, 2026 → [2025, 2026]).
+// Empty if firstYear is after lastYear. It doesn't read the current date: the caller passes the last year
+// (the year selector uses getDefaultYear, the same reference as the TimeProvider).
+export const getYearRange = (firstYear: number, lastYear: number): number[] => (
+  Array.from({ length: Math.max(0, lastYear - firstYear + 1) }, (_, index) => firstYear + index)
+);
