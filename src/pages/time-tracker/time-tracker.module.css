@@ -9,6 +9,7 @@
 .header {
   display: flex;
   flex-direction: row;
+  gap: 16px;
   justify-content: space-between;
   align-items: center;
   width: 100%;
@@ -32,4 +33,9 @@
 
 .yearlySummaryLink:hover {
   text-decoration: underline;
+}
+
+.selectors {
+  display: flex;
+  gap: 8px;
 }

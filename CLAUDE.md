@@ -50,7 +50,7 @@ Si cambias lógica de `*.business.ts`, `*.excel.ts`, `*.mapper.ts`, `*.validatio
 - Las tareas nuevas se crean con una entrada de `workedHours` por día: `createEmptyTrack(getDaysInMonth(month, year).length, month, year)`. La tabla no depende de ello: pinta una celda por día con `getTaskHoursByDay`. Para editar las horas de un día usa `updateTaskHoursByDay` (`time-tracker.business.ts`), que funciona aunque el día falte o esté repetido.
 - El usuario solo vive en memoria: recargar la página cierra la sesión.
 - Con `VITE_IS_MOCK=true` el mes por defecto es noviembre de 2026 (para cuadrar con los datos mock).
-- Los años del selector se generan con `getYearRange(primerAño, getDefaultYear())` (`common/helpers/time-helpers.ts`): `getDefaultYear` es la misma referencia que el `TimeProvider` (2026 en mock, el año actual si no). No los hardcodees. (Hoy el selector aún tiene 2025 y 2026 fijos: lo cambia Antonio, ver el Backlog).
+- Los años del selector se generan con `getYearRange(primerAño, getDefaultYear())` (`common/helpers/time-helpers.ts`): `getDefaultYear` es la misma referencia que el `TimeProvider` (2026 en mock, el año actual si no). No los hardcodees.
 - Para buscar en el código usa la herramienta Grep, no `rg` desde Bash. En Git Bash, `rg` es un `.exe` nativo y MSYS convierte en rutas de Windows los argumentos que empiezan por `/` o por `@/`: `rg "@/common/api" src` busca `@C:/Program Files/Git/common/api` y no encuentra nada, sin dar ningún error. Si necesitas `rg` desde Bash, antepón `MSYS_NO_PATHCONV=1`.
 
 ## Reglas

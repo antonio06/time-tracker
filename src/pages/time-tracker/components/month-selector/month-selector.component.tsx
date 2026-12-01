@@ -10,18 +10,9 @@ interface Props {
 export const MonthSelector: React.FC<Props> = ({ onMonthChange }) => {
 	const { month } = useTimeContext();
 
-	const handleChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-		const monthId = event.target.value;
-		if (monthId) {
-			const monthNum = Number(monthId);
-			onMonthChange(monthNum);
-		}
-	};
-
 	return (
 		<>
-			<select name="month" aria-label="Month" className={classes.monthSelector} value={String(month)} onChange={handleChange}>
-				<option value="">Select month</option>
+			<select name="month" aria-label="Month" className={classes.monthSelector} value={String(month)} onChange={(e) => onMonthChange(Number(e.target.value))}>
 				{
 					months.map(m => (
 						<option key={m.value} value={String(m.value)}>

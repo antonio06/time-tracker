@@ -56,7 +56,6 @@ export const TimeTrackerPage: React.FC = () => {
       hideAlert('You have unsaved changes. Please save before changing the year.', false, true);
       return;
     }
-    // Assuming you have a setYear function in your time context
     setYear(newYear);
   };
 
@@ -122,8 +121,10 @@ export const TimeTrackerPage: React.FC = () => {
           <h2>{getMonthName(month)} {year}</h2>
           <Link to={switchRoutes.yearlySummary} onClick={handleYearlySummaryClick} className={classes.yearlySummaryLink}>Yearly summary</Link>
         </div>
-        <MonthSelector onMonthChange={handleMonthChange} />
-        <YearSelector onYearChange={handleYearChange} />
+        <div className={classes.selectors}>
+          <MonthSelector onMonthChange={handleMonthChange} />
+          <YearSelector onYearChange={handleYearChange} />
+        </div>
         <ActionsComponent onAddTask={addTask} onGenerateExcelFile={generateExcelFile} onSaveDashboard={saveDashboard} />
       </div>
       <TimeTable trackerList={trackerList} onInputValueNumberChange={handledInputValueNumberChange} onInputValueStringChange={handledInputValueStringChange} onDeleteTask={deleteTask} />
