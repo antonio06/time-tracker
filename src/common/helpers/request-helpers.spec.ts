@@ -1,0 +1,111 @@
+import { createLatestRequestTracker } from './request-helpers';
+
+describe('request helpers specs', () => {
+  describe('createLatestRequestTracker', () => {
+    it('Should consider a single request as the latest one', () => {
+      // Arrange
+      const tracker = createLatestRequestTracker();
+
+      // Act
+      const isLatest = tracker.start();
+
+      // Assert
+      expect(isLatest()).toBe(true);
+    });
+
+    it('Should make the previous request stale when a new one starts', () => {
+      // Arrange
+      const tracker = createLatestRequestTracker();
+      const isFirstLatest = tracker.start();
+
+      // Act
+      const isSecondLatest = tracker.start();
+
+      // Assert
+      expect(isFirstLatest()).toBe(false);
+      expect(isSecondLatest()).toBe(true);
+    });
+
+    it('Should keep only the latest request when the responses arrive out of order', async () => {
+      // Arrange
+      const tracker = createLatestRequestTracker();
+      const applied: string[] = [];
+      const load = (response: Promise<string>) => {
+        const isLatest = tracker.start();
+        return response.then((value) => {
+          if (isLatest()) {
+            applied.push(value);
+          }
+        });
+      };
+
+      let resolveFirst!: (value: string) => void;
+      let resolveSecond!: (value: string) => void;
+      const first = load(new Promise<string>((resolve) => { resolveFirst = resolve; }));
+      const second = load(new Promise<string>((resolve) => { resolveSecond = resolve; }));
+
+      // Act: the newest response arrives first and the oldest one arrives last
+      resolveSecond('November');
+      resolveFirst('December');
+      await Promise.all([first, second]);
+
+      // Assert
+      expect(applied).toEqual(['November']);
+    });
+
+    it('Should make the pending request stale when invalidated', () => {
+      // Arrange
+      const tracker = createLatestRequestTracker();
+      const isLatest = tracker.start();
+
+      // Act
+      tracker.invalidate();
+
+      // Assert
+      expect(isLatest()).toBe(false);
+    });
+
+    it('Should consider a request started after invalidating as the latest one', () => {
+      // Arrange
+      const tracker = createLatestRequestTracker();
+      const isStale = tracker.start();
+      tracker.invalidate();
+
+      // Act
+      const isLatest = tracker.start();
+
+      // Assert
+      expect(isStale()).toBe(false);
+      expect(isLatest()).toBe(true);
+    });
+
+    it('Should not affect the requests of another tracker', () => {
+      // Arrange
+      const tracker = createLatestRequestTracker();
+      const otherTracker = createLatestRequestTracker();
+      const isLatest = tracker.start();
+
+      // Act
+      otherTracker.start();
+      otherTracker.invalidate();
+
+      // Assert
+      expect(isLatest()).toBe(true);
+    });
+
+    it('Should return the same answer when it is checked several times', () => {
+      // Arrange
+      const tracker = createLatestRequestTracker();
+      const isFirstLatest = tracker.start();
+      const isSecondLatest = tracker.start();
+
+      // Act
+      const firstAnswers = [isFirstLatest(), isFirstLatest(), isFirstLatest()];
+      const secondAnswers = [isSecondLatest(), isSecondLatest(), isSecondLatest()];
+
+      // Assert
+      expect(firstAnswers).toEqual([false, false, false]);
+      expect(secondAnswers).toEqual([true, true, true]);
+    });
+  });
+});

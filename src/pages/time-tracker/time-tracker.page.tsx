@@ -5,7 +5,7 @@ import { ActionsComponent, MonthSelector, YearSelector } from './components';
 import { Alert, useHideMessage } from '@/common/components/alert';
 import * as vm from '@/common/model';
 import * as api from './api';
-import { getMonthName } from '@/common/helpers';
+import { getMonthName, createLatestRequestTracker } from '@/common/helpers';
 import { mapToVm, createEmptyTrack, mapToModel } from './time-tracker.mapper';
 import { exportTimesheetToExcel } from './time-tracker.excel';
 import { updateTaskHoursByDay } from './time-tracker.business';
@@ -21,8 +21,17 @@ export const TimeTrackerPage: React.FC = () => {
   const { user } = useUserContext();
   const { isDirty, setIsDirty } = useUnsavedChangesContext();
 
+  const [requests] = React.useState(createLatestRequestTracker);
+
+  // Only the response of the latest request counts, whatever order they arrive in: an old
+  // one would show the tasks of another month under the new title, or a wrong alert if it fails.
+  // It also covers the reload after Save, which calls this same function.
   const loadedTrackerList = React.useCallback(() => {
+    const isLatestRequest = requests.start();
     api.getTrackerList(month, year, user.id).then((result) => {
+      if (!isLatestRequest()) {
+        return;
+      }
       if (result) {
         const mappedData = mapToVm(result);
         setTrackerList(mappedData);
@@ -30,9 +39,12 @@ export const TimeTrackerPage: React.FC = () => {
         hideAlert('Failed to load tracker list', false, true);
       }
     }).catch((error) => {
+      if (!isLatestRequest()) {
+        return;
+      }
       hideAlert(`Error loading tracker list: ${error}`, false, true);
     });
-  }, [month, year, user.id, hideAlert]);
+  }, [month, year, user.id, hideAlert, requests]);
 
   const handledInputValueNumberChange = (taskId: number, dateId: number, newValue: number) => {
     const updatedTrackerList = trackerList.map(track => {
@@ -111,7 +123,9 @@ export const TimeTrackerPage: React.FC = () => {
 
   React.useEffect(() => {
     loadedTrackerList();
-  }, [loadedTrackerList]);
+    // When the month, the year or the user changes, or the page unmounts, whatever is still pending is stale
+    return () => requests.invalidate();
+  }, [loadedTrackerList, requests]);
 
   return (
     <div className={classes.container}>

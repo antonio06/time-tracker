@@ -10,9 +10,10 @@ La documentación completa (estructura, modelo de datos, endpoints, contextos) e
 - Respóndeme en español. El código, los nombres, los comentarios y los mensajes de commit van en inglés.
 
 ## Comandos
-- `npm run dev:all`: arranca frontend y mock API a la vez (con `concurrently`). Es un proceso de larga duración: ejecútalo en segundo plano.
+- `npm run dev:all`: arranca frontend y mock API a la vez (con `concurrently`). Lo arranca Antonio, no Claude (ver la regla de servidores).
 - `npm run dev`: frontend en http://localhost:5173
 - `npm run start:api-server`: mock API en http://localhost:3001 (datos en memoria)
+- Simulación opcional en el mock, apagada por defecto, con variables de entorno en la terminal que lo arranca (`server-mock/src/simulation.ts`): `MOCK_MAX_DELAY_MS` (cada petición a `/api/*` espera de 0 a ese valor en ms) y `MOCK_FAIL_RATE` (0–1, probabilidad de que `GET /api/dashboard` falle con un 500 de texto). Sirven para reproducir respuestas desordenadas. En PowerShell: `$env:MOCK_MAX_DELAY_MS = "3000"; npm run dev:all`, y `Remove-Item Env:MOCK_MAX_DELAY_MS` al terminar.
 - `npm run test:run`: tests una sola vez. **No uses `npm run test`**, que se queda en modo watch. Úsalo en vez de `npx vitest run`: en Windows, con la letra de unidad en minúscula (`d:`), Vitest falla con «Cannot read properties of undefined (reading 'config')», y el script la normaliza a mayúscula.
 - `npm run lint`: ESLint
 - `npm run build`: `tsc -b` + build de Vite. Es el typecheck real del proyecto.
@@ -32,6 +33,7 @@ Si cambias lógica de `*.business.ts`, `*.excel.ts`, `*.mapper.ts`, `*.validatio
 - Contextos: `*-context.ts` (contexto + hook) y `*-provider.tsx` (provider) en archivos separados, por Fast Refresh.
 - Si añades o cambias un endpoint, cámbialo también en `server-mock/src/` (index.ts, routes.ts, api-model.ts).
 - La página time-tracker funciona como un documento: todo cambio es local y marca `setIsDirty(true)`. **Save** envía el mes entero con un único `PUT`.
+- Toda carga de datos cuyos parámetros pueden cambiar mientras hay una petición en vuelo (hoy, `loadedTrackerList` en time-tracker: mes, año o usuario, y la recarga tras **Save**) usa `createLatestRequestTracker` (`common/helpers/request-helpers.ts`), guardado con `React.useState(createLatestRequestTracker)`: `start()` devuelve `isLatest`, que se comprueba al principio del `then` **y** del `catch` (una antigua que falla no muestra alerta); el efecto llama a `invalidate()` en su cleanup. Las alertas del propio guardado no se filtran. yearly-summary no lo necesita porque su año no cambia mientras está montada; si algún día tiene selector de año, úsalo.
 - Los totales (horas de una tarea en un día, total por día, por tarea y del mes) viven en `common/helpers/totals-helpers.ts` y los usan la tabla y el Excel: no los vuelvas a calcular en otro sitio. Devuelven números; el redondeo a dos decimales se hace al mostrarlos, con `formatHours` (`common/helpers/common-helpers.ts`), que usan la tabla y el resumen anual. `formatHours` usa un `Intl.NumberFormat` (`en-US`, sin separador de miles) creado una sola vez, que redondea half away from zero sobre el valor decimal (`1.005` → `1.01`, `-0.001` → `0.00`): no uses `toFixed` para mostrar horas, porque redondea el valor binario. El total de un día suma todas sus entradas; el de una tarea, solo los días del mes.
 - Las etiquetas de día («1 Sun», «Monday, November 2») y los fines de semana (`isWeekend`, con `getDay()`) viven en `common/helpers/time-helpers.ts`, con formateadores `Intl.DateTimeFormat` creados una sola vez. No uses `toLocaleDateString` con opciones: crea un formateador ICU nuevo en cada llamada.
 
@@ -51,6 +53,7 @@ Si cambias lógica de `*.business.ts`, `*.excel.ts`, `*.mapper.ts`, `*.validatio
 - El usuario solo vive en memoria: recargar la página cierra la sesión.
 - Con `VITE_IS_MOCK=true` el mes por defecto es noviembre de 2026 (para cuadrar con los datos mock).
 - Los años del selector se generan con `getYearRange(primerAño, getDefaultYear())` (`common/helpers/time-helpers.ts`): `getDefaultYear` es la misma referencia que el `TimeProvider` (2026 en mock, el año actual si no). No los hardcodees.
+- Mientras carga el mes nuevo, la tabla sigue mostrando las tareas del mes anterior bajo el título nuevo. Si en esa ventana se edita y se pulsa **Save**, el `PUT` borra las tareas del mes nuevo y duplica las del viejo (pérdida de datos, primer ítem del Backlog, sin arreglar). Ignorar las respuestas antiguas no lo evita.
 - Para buscar en el código usa la herramienta Grep, no `rg` desde Bash. En Git Bash, `rg` es un `.exe` nativo y MSYS convierte en rutas de Windows los argumentos que empiezan por `/` o por `@/`: `rg "@/common/api" src` busca `@C:/Program Files/Git/common/api` y no encuentra nada, sin dar ningún error. Si necesitas `rg` desde Bash, antepón `MSYS_NO_PATHCONV=1`.
 
 ## Reglas

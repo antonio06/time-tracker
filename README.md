@@ -87,6 +87,31 @@ npm run dev
 
 **Mock credentials:** username `user1`, password `test`. You can also create a new account from the login page.
 
+### 4. Simulate a slow or failing API (optional)
+
+The mock server can delay and fail its responses on purpose, to reproduce race conditions such as responses that arrive in a different order than the requests were sent. Both are **off by default** and are turned on with environment variables set in the terminal that starts the mock server (`npm run dev:all` and `npm run start:api-server` both pass them on):
+
+| Variable | Values | Effect |
+|---|---|---|
+| `MOCK_MAX_DELAY_MS` | A number above 0, e.g. `3000` | Every request to `/api/*` waits a random time between 0 and this value before it is handled. The `OPTIONS` preflight is not delayed |
+| `MOCK_FAIL_RATE` | 0 to 1, e.g. `0.5` | Probability that `GET /api/dashboard` fails with a `500` and a plain text body (`Simulated failure`). It is applied after the delay, so the failure arrives late too |
+
+A missing value, a value that is not a number or one that is 0 or less leaves it off, and a rate above 1 counts as 1. The mock prints a line at startup for each one that is on.
+
+```powershell
+# PowerShell
+$env:MOCK_MAX_DELAY_MS = "3000"; $env:MOCK_FAIL_RATE = "0.5"; npm run dev:all
+# They stay set for the whole terminal session: remove them when you are done
+Remove-Item Env:MOCK_MAX_DELAY_MS, Env:MOCK_FAIL_RATE
+```
+
+```bash
+# Git Bash
+MOCK_MAX_DELAY_MS=3000 MOCK_FAIL_RATE=0.5 npm run dev:all
+```
+
+To check that old responses are ignored: with the delay on, focus the month select and press ↓ and then ↑ quickly. After a few seconds the table must show the tasks of the month in the title, whatever order the responses arrive in. Then do the same with the failure on: an alert must only appear if the **latest** request fails. The data lives in memory, so restart the mock to reset it.
+
 ## Available scripts
 
 | Script | Description |
@@ -109,13 +134,14 @@ npm run dev
 │       ├── mock-data.ts          # Initial data (user1)
 │       ├── api-model.ts
 │       ├── mappers.ts
-│       └── routes.ts
+│       ├── routes.ts
+│       └── simulation.ts         # Optional random delay and failures (off by default)
 └── src/
     ├── common/
     │   ├── api/                  # API models shared across pages (each page re-exports them)
     │   ├── components/           # Shared UI: alert, header, footer, table
     │   ├── context/              # React contexts (see below)
-    │   ├── helpers/              # Date utilities, the totals shared by the table and the Excel, and the hours formatting
+    │   ├── helpers/              # Date utilities, the totals shared by the table and the Excel, the hours formatting and the latest-request tracker
     │   └── model/                # Dashboard view models shared across pages
     ├── core/
     │   └── router/               # Routes, router and ProtectedRoute
@@ -218,6 +244,8 @@ UserProvider
 
 The time tracker page works like a document: every change is applied to local state only, and pressing **Save** sends the whole month to the server in a single `PUT`. The server replaces all tasks of that month, which also creates new tasks and removes deleted ones. The page then reloads the month from the server.
 
+Every load of the month (the one that runs when the month, the year or the user changes, and the reload after **Save**) goes through the same `loadedTrackerList` function, which registers itself in a `createLatestRequestTracker` (`common/helpers/request-helpers.ts`). Only the response of the latest load is applied: if the month or the year changed in the meantime, or a newer load started, the old response is ignored, and so is its error alert. The effect invalidates whatever is pending when its parameters change and when the page unmounts. The alerts about the save itself are not filtered: they say whether it was saved.
+
 ## Data model
 
 Defined once in `src/common/api/api-model.ts` and re-exported by the time tracker and the yearly summary.
@@ -240,7 +268,7 @@ interface WorkedHoursModel {
 
 ## Mock API
 
-The mock server (`server-mock/`) runs on `http://localhost:3001` with CORS enabled. Data is kept **in memory**: changes are lost when the server restarts.
+The mock server (`server-mock/`) runs on `http://localhost:3001` with CORS enabled. Data is kept **in memory**: changes are lost when the server restarts. It can also delay and fail its responses on purpose, see [Simulate a slow or failing API](#4-simulate-a-slow-or-failing-api-optional).
 
 | Method | Endpoint | Body | Response |
 |---|---|---|---|
@@ -283,6 +311,7 @@ Unit tests cover the pure logic of the app:
 | `totals-helpers.spec.ts` | Totals per task, per day and per month, shared by the table and the Excel export |
 | `time-helpers.spec.ts` | Days of the month, day labels, weekend detection and the range of years (`getYearRange`) |
 | `common-helpers.spec.ts` | Month names and hours formatting (two decimals, half away from zero on the decimal value, no `-0.00`, no thousands separator) |
+| `request-helpers.spec.ts` | Latest-request tracker (`createLatestRequestTracker`): only the latest request counts, also when the responses arrive out of order, and invalidating the pending ones |
 | `login.validations.spec.ts` | Login form validation |
 | `login.mapper.spec.ts` | User API model → view model, and login credentials view model → API model |
 | `create-account.validations.spec.ts` | Create account form validation |
@@ -317,9 +346,11 @@ import { Header } from '@/common/components/header';
 
 ## Backlog
 
+- [ ] **Data loss: pressing Save while the new month is still loading.** After changing the month or the year, the table keeps the tasks of the previous month under the new title until the response arrives (the stale-response fix does not change that). If the user edits an hour in that window and presses **Save**, `saveDashboard` sends the old tasks with the new month in the query: `mapToModel` keeps the `monthId` and `yearId` of each task, but the mock handles `PUT /api/dashboard?monthId=&yearId=` as "delete the tasks of the month in the query, then add the body". The new month loses all its tasks and the old month gets its tasks duplicated, with the same ids. A real backend with slow responses can hit it with no help from the mock. How to reproduce it: restart the mock (the data lives in memory and this breaks it) with `MOCK_MAX_DELAY_MS=3000` (see "Simulate a slow or failing API"), log in as `user1` and, in November 2026, pick December in the month select. Before the table changes (it still shows Task 1 and Task 2 under "December 2026"), edit an hour and press **Save**. If the table changed first, try again: the delay is random. Expected with the bug: December 2026 ends up empty (its Development 116.00 and Meetings & reviews 50.50 from `mock-data.ts` are gone) and November 2026 shows each task twice. To decide: block editing and **Save** while a load is pending (an `isLoading` state that the latest response clears), clear the table when the month or the year changes, and/or make the server reject a body whose tasks have a `monthId` or `yearId` different from the query, which protects it from any client bug. Add a test for whatever pure logic comes out of it.
+- [ ] Check `res.ok` in `getTrackerListMock` and `saveDashboardMock` (`time-tracker/api/api-mock.ts`). Both call `res.json()` straight away, unlike `getYearTaskListMock` (yearly summary), which throws with the `error` of the body or with `Status <code>`. An HTTP error with a JSON body reaches the page as an object: `mapToVm` turns anything that is not an array into an empty list, so the table shows up empty with no alert, and in `saveDashboard` an object is truthy, so `if (isSaved)` would show "Dashboard saved successfully" without having saved anything (today the mock only answers `true` or `false`, but a real API will not). Do the same as `getYearTaskListMock` in both functions, and in `api-real.ts` when it exists. `MOCK_FAIL_RATE` answers with plain text instead of JSON only because of this: once `res.ok` is checked, any error status reaches the `catch` and the simulated failure can return JSON like a real API.
+- [ ] Hide the load error alert when the month or the year changes: today an error about the previous month stays on screen for a few seconds after switching, over the tasks of the new month.
 - [ ] Get the selectable years from the server with `GET /api/years` once there is a real API, instead of generating them on the client from `FIRST_YEAR`. The server knows which years the user has data for (or when the account was created), so the first year would no longer be hardcoded. Add the endpoint to `server-mock/src/` (`index.ts`, `routes.ts`, `api-model.ts`) and to the time tracker's `api/` (mock and real, with its mapper), decide whether the current year is always included even with no data yet, and what the selector shows while loading or on error (e.g. the generated range). Once the session item below is done, it takes the user from the session, not from a `userId` query param.
 - [ ] Block national holidays like weekends. Only Spain's common national holidays; regional and local ones stay out. They are not a fixed rule: the BOE publishes them every year (in 2026, December 6 falls on a Sunday and is not in the common list, and Good Friday moves with Easter), so they should come from the server: `GET /api/holidays?yearId=...`, with one list per year in `server-mock` taken from the BOE resolution (2026: Jan 1, Jan 6, Apr 3, May 1, Aug 15, Oct 12, Nov 1, Dec 8, Dec 25). Combine them with `isWeekend` in a single `isNonWorkingDay` instead of separate checks. Table: holiday inputs disabled with their own style and an `aria-label` that says it is a holiday; hours already saved on a holiday are still shown and counted in the totals. Yearly summary: the average per working day must exclude holidays (the numbers will change; update its tests). Decide whether the Excel marks holidays.
-- [ ] Ignore stale responses when the month or the year changes quickly. `loadedTrackerList` (`time-tracker.page.tsx`) does not cancel the previous `GET`, so if an older one resolves last, the table shows the tasks of another month under the new title. It happens with quick changes, e.g. the arrow keys on a focused select, which on Windows fire one change per key press. Use an `ignore` flag in the cleanup of the effect, or an `AbortController`. The reload after **Save** calls the same function.
 - [ ] Make the alerts reach screen readers. `Alert` (`common/components/alert/alert.component.tsx`) has no `role="alert"` or `aria-live`, so messages like "You have unsaved changes…" after picking another month or year are not announced: the select just goes back to its value.
 - [ ] Add a GitHub Actions workflow that runs lint, tests and build on every push.
 - [ ] Show a loading state in the yearly summary instead of 0.00 while the data loads.
@@ -328,6 +359,16 @@ import { Header } from '@/common/components/header';
 - [ ] Session and API security. Mock server: on login, create a session and set a cookie (`HttpOnly`, `SameSite=Lax`; `Secure` in production); add `GET /api/me` (401 without session) and `POST /api/logout`. Add an auth middleware so every data endpoint (`dashboard`, `summary`…) returns 401 without a valid session; only login, create-account and logout are public. Remove `userId` from the query params and always use the user of the session, so a user can only access their own data. Client: restore the user on startup via `/api/me`, show a "checking session" state so `ProtectedRoute` doesn't flash the login, call `/api/logout` on logout, and redirect to login on any 401. Use the Vite dev proxy for `/api`. Never store the session in localStorage or a JS-readable cookie. Tests: each protected endpoint without a session → 401; login OK / wrong password; logout invalidates the session.
 
 ## Work log
+
+### 2026-12-02
+- Fixed the stale responses when the month or the year changes quickly (`time-tracker.page.tsx`). Done in two steps, so the bug could be reproduced before fixing it. Antonio reproduced it in the browser with the delay below before the fix, and checked the fix afterwards: quick ↓ ↑ changes always end with the tasks of the month in the title even when an older response arrives last, a reload after **Save** that arrives after switching to December is ignored, a failed stale request (the first StrictMode load) shows no alert, and a failure of the latest request does show it.
+  - **Mock simulation (step 1).** `server-mock/src/simulation.ts`, wired in `index.ts`, adds two environment variables, both off by default: `MOCK_MAX_DELAY_MS` (every `/api/*` request waits a random time between 0 and that value) and `MOCK_FAIL_RATE` (probability that `GET /api/dashboard` fails with a `500` and a plain text body). The delay is registered after `cors()` so the `OPTIONS` preflight is not delayed, and the failure after the delay so it also arrives late. The failure has a text body on purpose: `getTrackerListMock` does not check `res.ok`, so a JSON error would show an empty table with no alert instead of reaching the `catch`. `simulation.ts` has a `/// <reference types="node" />` because `server-mock` has no tsconfig and it is the first file there that uses a Node global (`process`), which the editor did not find. It has no spec: it is wiring, not pure logic. It was checked in-process, with no server started: a throwaway script built a `Hono` with the same registration order as `index.ts` (a replica, not `index.ts` itself) and sent 40 `GET` with a delay of 400 ms and a rate of 0.5, which gave 16 ok and 24 `500`, with delays from 69 to 407 ms; the `PUT` never failed, the `OPTIONS` took 1 ms, and with no variables, invalid ones, or a rate of 5 (capped to 1) it behaved as expected. How to turn it on is in "Getting started".
+  - **Options compared.** (1) An `ignore` flag in the cleanup of the effect is the usual React answer, but it only covers loads started by the effect. The reload after **Save** runs from an event handler, outside any effect, so it would need to go through the effect with a `reloadKey` state, and the logic is a closure that cannot be unit tested. (2) A request counter in a `useRef` covers both paths, because both call the same `loadedTrackerList`, with no change for the callers. (3) `AbortController` is the only one that cancels the network request, but it needs a `signal` through `api.ts`, `api-mock.ts` and `api-real.ts` of the page, the `AbortError` has to be ignored in the `catch`, `signal.aborted` still has to be checked (the response may have resolved already), and it cannot be tested without mocking `fetch`. The in-memory mock gets nothing out of cancelling. The counter was chosen, with its logic moved to a pure function. `AbortController` can be added on top of it when there is a real API.
+  - **The fix.** `createLatestRequestTracker` (`common/helpers/request-helpers.ts`): `start()` registers a request and returns an `isLatest()` function, and `invalidate()` makes every pending request stale. `loadedTrackerList` calls `start()` and checks `isLatest()` at the beginning of both the `then` and the `catch`, so an old response is not applied, and an old failure shows no alert either (nor does an old empty result show "Failed to load tracker list"). The effect returns `() => requests.invalidate()`, which covers a change of month, year or user and the unmount, and also the reload of **Save** started with the previous month. `saveDashboard` did not change, and the alerts about the save itself are not filtered: they say whether it was saved. The tracker lives in a `React.useState(createLatestRequestTracker)` (lazy initializer, stable instance) so nothing reads `ref.current` during render; `useRef` was not tried. `request-helpers.ts` is exported from the helpers barrel.
+  - **Tests.** `request-helpers.spec.ts` (7): a single request is the latest, a new one makes the previous stale, responses arriving out of order (two promises resolved by hand, the old one last: only the new one is applied), `invalidate`, a request started after `invalidate`, two independent trackers, and checking several times gives the same answer. With `isLatest` changed to `id > 0` (always true) 5 of the 7 failed; restored afterwards. That gives 13 files and 104 tests (before, 12 and 97). The page has no component test, because it would need `@testing-library/react` and `jsdom`.
+  - **Yearly summary.** It makes its request with the same pattern, but it does not have the problem today: `year` comes from `TimeContext` and only changes with the selector of the time tracker, so it is constant while the page is mounted (and so is `user.id`). The only responses that can arrive late there are the ones of an unmounted page, which do nothing. It was left unchanged on purpose. If a year selector is ever added to that page, use `createLatestRequestTracker` the same way.
+  - **Backlog.** The stale-response item was removed. Two problems found on the way were added, not fixed: the data loss when pressing **Save** while the new month is still loading (the first item, with steps to reproduce it using `MOCK_MAX_DELAY_MS`), and the missing `res.ok` check in `getTrackerListMock` and `saveDashboardMock`. `CLAUDE.md` now says that loads whose parameters change must use the tracker, and the two variables of the mock.
+  - Checks: `npm run lint`, `npm run test:run` and `npm run build` pass.
 
 ### 2026-12-01
 - Updated the README screenshot again (`docs/image.png`, same path and name, so the README link did not change). The new one shows the year selector next to the month selector in the header.
