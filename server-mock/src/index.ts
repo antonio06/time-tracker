@@ -6,6 +6,7 @@ import { workerData } from './mock-data';
 import * as model from './api-model';
 import { routes } from './routes';
 import { mapWorkerToUser } from './mappers';
+import { maxDelayMs, failRate, randomDelay, randomFailure, logSimulation } from './simulation';
 
 let workerDataListCopy: model.Worker[] = [{ ...workerData }];
 
@@ -13,6 +14,15 @@ const app = new Hono();
 
 app.use(logger());
 app.use('/api/*', cors());
+
+// Off by default. The delay goes after cors() so the preflight is not delayed, and
+// the failure goes after the delay so it also arrives late
+if (maxDelayMs > 0) {
+  app.use('/api/*', randomDelay);
+}
+if (failRate > 0) {
+  app.get(routes.baseUrl, randomFailure);
+}
 
 app.post(routes.login, async (context) => {
   const credentials = await context.req.json<model.UserCredentials>();
@@ -85,4 +95,5 @@ app.post(routes.createAccount, async (context) => {
 
 serve({ fetch: app.fetch, port: 3001 }, (info) => {
   console.log(`API running on ${info.port}`);
+  logSimulation();
 });
