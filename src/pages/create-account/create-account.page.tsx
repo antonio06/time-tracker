@@ -12,7 +12,7 @@ import classes from './create-account.module.css';
 
 export const CreateAccountPage: React.FC = () => {
 	const [userCredentials, setUserCredentials] = React.useState<vm.UserCredentials>(vm.createAccountInitialValues);
-	const { message, isSuccess, isVisible, hideAlert } = useHideMessage();
+	const { message, isSuccess, isVisible, alertId, hideAlert } = useHideMessage();
 	const navigate = useNavigate();
 	const { setUser } = useUserContext();
 
@@ -48,7 +48,7 @@ export const CreateAccountPage: React.FC = () => {
 				<h1>Create Account</h1>
 				<CreateAccountForm userCredentials={userCredentials} onCreateAccount={handleCreateAccount} onUserChange={handleUserChange} />
 			</div>
-			<Alert message={message} isSuccess={isSuccess} isVisible={isVisible} />
+			<Alert message={message} isSuccess={isSuccess} isVisible={isVisible} alertId={alertId} />
 		</>
 	);
 };

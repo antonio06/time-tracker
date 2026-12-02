@@ -12,7 +12,7 @@ import classes from './yearly-summary.module.css';
 
 export const YearlySummaryPage: React.FC = () => {
   const [summary, setSummary] = React.useState<vm.YearlySummaryVm>(vm.emptyYearlySummary);
-  const { message, isSuccess, isVisible, hideAlert } = useHideMessage();
+  const { message, isSuccess, isVisible, alertId, hideAlert } = useHideMessage();
   const { year } = useTimeContext();
   const { user } = useUserContext();
 
@@ -32,7 +32,7 @@ export const YearlySummaryPage: React.FC = () => {
       <SummaryList summary={summary} />
       <Link to={switchRoutes.timeTracker} className={classes.backLink}>Back to Monthly Timesheet</Link>
 
-      <Alert message={message} isSuccess={isSuccess} isVisible={isVisible} />
+      <Alert message={message} isSuccess={isSuccess} isVisible={isVisible} alertId={alertId} />
     </div>
   );
 };

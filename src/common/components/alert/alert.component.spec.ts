@@ -1,0 +1,42 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Alert } from './alert.component';
+
+// Rendered to a string, so no DOM or testing library is needed
+const renderAlert = (isSuccess: boolean, isVisible: boolean) =>
+  renderToStaticMarkup(React.createElement(Alert, { message: 'Test message', isSuccess, isVisible, alertId: 1 }));
+
+describe('Alert', () => {
+  it('Should keep both live regions mounted and empty while there is no visible message', () => {
+    // Arrange
+    const isVisible = false;
+
+    // Act
+    const markup = renderAlert(false, isVisible);
+
+    // Assert
+    expect(markup).toBe('<div role="status"></div><div role="alert"></div>');
+  });
+
+  it('Should put an error or a warning in the alert region and leave the status region empty', () => {
+    // Arrange
+    const isSuccess = false;
+
+    // Act
+    const markup = renderAlert(isSuccess, true);
+
+    // Assert
+    expect(markup).toMatch(/^<div role="status"><\/div><div role="alert">.+Test message/);
+  });
+
+  it('Should put a success message in the status region and leave the alert region empty', () => {
+    // Arrange
+    const isSuccess = true;
+
+    // Act
+    const markup = renderAlert(isSuccess, true);
+
+    // Assert
+    expect(markup).toMatch(/^<div role="status">.+Test message.+<div role="alert"><\/div>$/);
+  });
+});

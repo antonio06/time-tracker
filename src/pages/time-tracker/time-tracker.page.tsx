@@ -16,7 +16,7 @@ import classes from './time-tracker.module.css';
 
 export const TimeTrackerPage: React.FC = () => {
   const [trackerList, setTrackerList] = React.useState<vm.DashboardVm[]>([]);
-  const { message, isSuccess, isVisible, hideAlert } = useHideMessage();
+  const { message, isSuccess, isVisible, alertId, hideAlert } = useHideMessage();
   const { month, year, setMonth, setYear } = useTimeContext();
   const { user } = useUserContext();
   const { isDirty, setIsDirty } = useUnsavedChangesContext();
@@ -143,7 +143,7 @@ export const TimeTrackerPage: React.FC = () => {
       </div>
       <TimeTable trackerList={trackerList} onInputValueNumberChange={handledInputValueNumberChange} onInputValueStringChange={handledInputValueStringChange} onDeleteTask={deleteTask} />
 
-      <Alert message={message} isSuccess={isSuccess} isVisible={isVisible} />
+      <Alert message={message} isSuccess={isSuccess} isVisible={isVisible} alertId={alertId} />
     </div>
   );
 };

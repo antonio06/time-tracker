@@ -13,7 +13,7 @@ import classes from './login.module.css';
 export const LoginPage: React.FC = () => {
 	const [userCredentials, setUserCredentials] = React.useState<vm.UserCredentials>(vm.emptyUser);
 	const { setUser } = useUserContext();
-	const { message, isSuccess, isVisible, hideAlert } = useHideMessage();
+	const { message, isSuccess, isVisible, alertId, hideAlert } = useHideMessage();
 	const navigate = useNavigate();
 
 	const handleUserChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -50,7 +50,7 @@ export const LoginPage: React.FC = () => {
 				<LoginForm user={userCredentials} onUserChange={handleUserChange} onSubmit={handleLogin} />
 				<Link to={switchRoutes.createAccount} className={classes.createAccountLink}>Create Account</Link>
 			</div>
-			<Alert message={message} isSuccess={isSuccess} isVisible={isVisible} />
+			<Alert message={message} isSuccess={isSuccess} isVisible={isVisible} alertId={alertId} />
 		</>
 	);
 };

@@ -4,6 +4,7 @@ export const useHideMessage = () => {
   const [message, setMessage] = React.useState<string>('');
   const [isSuccess, setIsSuccess] = React.useState<boolean>(true);
   const [isVisible, setIsVisible] = React.useState<boolean>(false);
+  const [alertId, setAlertId] = React.useState<number>(0);
 
   const timeoutRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -16,11 +17,13 @@ export const useHideMessage = () => {
     setMessage(message);
     setIsSuccess(isSuccess);
     setIsVisible(isVisible);
+    // Marks this as a new alert even if nothing else changed, so Alert can announce it again
+    setAlertId((previousId) => previousId + 1);
 
     // Cancel the previous timer so it can't hide this new alert too early
     clearTimeout(timeoutRef.current);
     timeoutRef.current = setTimeout(() => setIsVisible(false), 3000);
   }, []);
 
-  return { message, isSuccess, isVisible, hideAlert };
+  return { message, isSuccess, isVisible, alertId, hideAlert };
 };
