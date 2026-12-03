@@ -57,9 +57,16 @@ Si cambias lógica de `*.business.ts`, `*.excel.ts`, `*.mapper.ts`, `*.validatio
 - Mientras carga el mes nuevo, la tabla sigue mostrando las tareas del mes anterior bajo el título nuevo. Si en esa ventana se edita y se pulsa **Save**, el `PUT` borra las tareas del mes nuevo y duplica las del viejo (pérdida de datos, primer ítem del Backlog, sin arreglar). Ignorar las respuestas antiguas no lo evita.
 - Para buscar en el código usa la herramienta Grep, no `rg` desde Bash. En Git Bash, `rg` es un `.exe` nativo y MSYS convierte en rutas de Windows los argumentos que empiezan por `/` o por `@/`: `rg "@/common/api" src` busca `@C:/Program Files/Git/common/api` y no encuentra nada, sin dar ningún error. Si necesitas `rg` desde Bash, antepón `MSYS_NO_PATHCONV=1`.
 
+## Ramas
+- Al empezar una tarea nueva, crea una rama desde `main` con `git switch -c <tipo>/<descripcion-corta>`.
+  Tipos: `feat/`, `fix/`, `chore/`, `docs/`, `refactor/` (los mismos prefijos que los commits).
+  Ejemplo: `fix/save-while-loading`.
+- Antes de crearla, comprueba con `git status` que estás en `main` y sin cambios pendientes.
+  Si no, para y avísame. No hagas `git pull`: lo hago yo antes de empezar.
+- Nunca hagas commit, push ni merge: los hago yo. A `main` solo llega lo que ha pasado el CI en un pull request.
+
 ## Reglas
 - No instales dependencias nuevas sin preguntarme antes.
-- No hagas commits ni push salvo que te lo pida.
 - No cambies la arquitectura de carpetas sin proponérmelo primero en plan mode.
 - Al terminar una tarea relevante, añade una línea al "Work log" del README.
 - No arranques servidores en segundo plano (`npm run dev`, `vite`, `preview`...) ni pares procesos. Para comprobar algo en el navegador, dime qué probar y lo hago yo.
