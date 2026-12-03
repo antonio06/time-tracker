@@ -1,6 +1,31 @@
 import * as vm from '@/common/model';
 import { getDaysInMonth, getShortDayLabel } from '@/common/helpers';
 
+// State of the month on screen. Only 'ready' means that the tasks are the ones of the server for the
+// month of the title, so it is the only status that allows editing, saving and exporting them
+export type SheetStatus = 'loading' | 'ready' | 'saving' | 'error';
+
+// Status line of the page, also announced by screen readers. periodName is e.g. "December 2026"
+export const getSheetStatusMessage = (status: SheetStatus, periodName: string): string => {
+  const messages: Record<SheetStatus, string> = {
+    loading: `Loading ${periodName}…`,
+    ready: `${periodName} loaded.`,
+    saving: `Saving ${periodName}…`,
+    error: `${periodName} could not be loaded. Editing is disabled.`,
+  };
+  return messages[status];
+};
+
+// Why the month or the year can't be changed right now, or null if it can. Loading and error don't
+// block it, so a month that never loads doesn't trap the user
+export const getPeriodChangeWarning = (status: SheetStatus, isDirty: boolean, field: 'month' | 'year'): string | null => {
+  // The reload that follows a save is for the month being saved: it must still be on screen
+  if (status === 'saving') {
+    return `Saving in progress. Please wait before changing the ${field}.`;
+  }
+  return isDirty ? `You have unsaved changes. Please save before changing the ${field}.` : null;
+};
+
 // Labels of the Excel header, e.g. ["1 Sun", "2 Mon", ...]. Empty when the month is not 1-12
 export const getDaysOfMonth = (month: number, year: number): string[] => (
   month >= 1 && month <= 12 ? getDaysInMonth(month, year).map(getShortDayLabel) : []

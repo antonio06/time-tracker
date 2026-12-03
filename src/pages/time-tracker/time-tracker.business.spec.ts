@@ -1,6 +1,6 @@
 import * as vm from '@/common/model';
 import { getTaskHoursByDay, getTaskTotal } from '@/common/helpers';
-import { getDaysOfMonth, updateTaskHoursByDay } from './time-tracker.business';
+import { getDaysOfMonth, getPeriodChangeWarning, getSheetStatusMessage, updateTaskHoursByDay } from './time-tracker.business';
 
 const DAYS_IN_MONTH = 30; // November 2026
 
@@ -13,6 +13,70 @@ const createTracker = (id: number, workedHours: Omit<vm.WorkedHoursVm, 'taskId'>
 });
 
 describe('time tracker business spec', () => {
+  describe('getSheetStatusMessage', () => {
+    it('Should name the month in the message of every status', () => {
+      // Arrange
+      const statuses = ['loading', 'ready', 'saving', 'error'] as const;
+
+      // Act
+      const result = statuses.map((status) => getSheetStatusMessage(status, 'December 2026'));
+
+      // Assert
+      expect(result).toEqual([
+        'Loading December 2026…',
+        'December 2026 loaded.',
+        'Saving December 2026…',
+        'December 2026 could not be loaded. Editing is disabled.',
+      ]);
+    });
+  });
+
+  describe('getPeriodChangeWarning', () => {
+    it('Should allow the change without unsaved changes, also while loading or after a failed load', () => {
+      // Arrange
+      const statuses = ['ready', 'loading', 'error'] as const;
+
+      // Act
+      const result = statuses.map((status) => getPeriodChangeWarning(status, false, 'month'));
+
+      // Assert
+      expect(result).toEqual([null, null, null]);
+    });
+
+    it('Should warn about the unsaved changes, naming what was going to change', () => {
+      // Arrange
+      const isDirty = true;
+
+      // Act
+      const result = getPeriodChangeWarning('ready', isDirty, 'year');
+
+      // Assert
+      expect(result).toBe('You have unsaved changes. Please save before changing the year.');
+    });
+
+    it('Should block the change while saving, also without unsaved changes', () => {
+      // Arrange
+      const isDirty = false;
+
+      // Act
+      const result = getPeriodChangeWarning('saving', isDirty, 'month');
+
+      // Assert
+      expect(result).toBe('Saving in progress. Please wait before changing the month.');
+    });
+
+    it('Should say that it is saving rather than that there are unsaved changes', () => {
+      // Arrange
+      const isDirty = true; // the changes stay unsaved until the server answers
+
+      // Act
+      const result = getPeriodChangeWarning('saving', isDirty, 'month');
+
+      // Assert
+      expect(result).toBe('Saving in progress. Please wait before changing the month.');
+    });
+  });
+
   describe('getDaysOfMonth', () => {
     it('Should return an array of days with weekdays for the given month and year', () => {
       // Arrange

@@ -74,6 +74,8 @@
   --color-success: #1c7500;       /* success alert */
   --color-danger: #bd2f34;        /* error alert and 404 title */
   --color-link: #0065d2;          /* links on white */
+  --color-disabled-background: #e2e5e9; /* unavailable buttons */
+  --color-disabled-text: #495057;       /* unavailable buttons and read-only cells */
 }
 
 /* http://meyerweb.com/eric/tools/css/reset/

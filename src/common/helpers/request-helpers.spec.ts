@@ -1,6 +1,52 @@
-import { createLatestRequestTracker } from './request-helpers';
+import { createLatestRequestTracker, readJsonResponse } from './request-helpers';
 
 describe('request helpers specs', () => {
+  describe('readJsonResponse', () => {
+    it('Should return the parsed body of a successful response', async () => {
+      // Arrange
+      const response = new Response(JSON.stringify([{ id: 1 }]), { status: 200 });
+
+      // Act
+      const result = await readJsonResponse(response);
+
+      // Assert
+      expect(result).toEqual([{ id: 1 }]);
+    });
+
+    it('Should reject with the error of the body when the status is an HTTP error', async () => {
+      // Arrange
+      const response = new Response(JSON.stringify({ error: 'Every task must belong to month 12 of 2026' }), { status: 400 });
+
+      // Act
+      const result = readJsonResponse(response);
+
+      // Assert
+      await expect(result).rejects.toThrow('Every task must belong to month 12 of 2026');
+    });
+
+    it('Should reject with the status when the body of an HTTP error is not JSON', async () => {
+      // Arrange
+      const response = new Response('Internal Server Error', { status: 500 });
+
+      // Act
+      const result = readJsonResponse(response);
+
+      // Assert
+      await expect(result).rejects.toThrow('Status 500');
+    });
+
+    it('Should reject with the status when the body of an HTTP error has no error message', async () => {
+      // Arrange
+      const response = new Response(JSON.stringify(false), { status: 404 });
+
+      // Act
+      const result = readJsonResponse(response);
+
+      // Assert
+      await expect(result).rejects.toThrow('Status 404');
+    });
+  });
+
   describe('createLatestRequestTracker', () => {
     it('Should consider a single request as the latest one', () => {
       // Arrange

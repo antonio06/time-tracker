@@ -41,3 +41,10 @@
   font-size: 14px;
   width: 100px;
 }
+
+/* Unavailable actions: greyed out but still readable */
+.actions button[aria-disabled='true'] {
+  background-color: var(--color-disabled-background);
+  color: var(--color-disabled-text);
+  cursor: not-allowed;
+}

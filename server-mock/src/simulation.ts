@@ -21,11 +21,10 @@ export const randomDelay: MiddlewareHandler = async (_context, next) => {
   await next();
 };
 
-// The body is plain text on purpose: the client calls res.json() without checking
-// res.ok, so a JSON error would show an empty table instead of reaching the catch
+// Fails like a real API would: an error status with a JSON body
 export const randomFailure: MiddlewareHandler = async (context, next) => {
   if (Math.random() < failRate) {
-    return context.text('Simulated failure', 500);
+    return context.json({ error: 'Simulated failure' }, 500);
   }
   await next();
 };

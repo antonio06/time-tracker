@@ -1,17 +1,22 @@
 import * as server from './api-model';
+import { readJsonResponse } from '@/common/helpers';
 
 const baseUrl = `${import.meta.env.VITE_BASE_URL}/api/dashboard`;
 
 export const getTrackerListMock = async (monthId: number, yearId: number, userId: number): Promise<server.DashboardModel[]> => {
-  return fetch(`${baseUrl}?monthId=${monthId}&yearId=${yearId}&userId=${userId}`).then(res => res.json());
+  const response = await fetch(`${baseUrl}?monthId=${monthId}&yearId=${yearId}&userId=${userId}`);
+
+  return readJsonResponse<server.DashboardModel[]>(response);
 }
 
 export const saveDashboardMock = async (userId: number, monthId: number, yearId: number, dashboard: server.DashboardModel[]): Promise<boolean> => {
-  return fetch(`${baseUrl}?userId=${userId}&monthId=${monthId}&yearId=${yearId}`, {
+  const response = await fetch(`${baseUrl}?userId=${userId}&monthId=${monthId}&yearId=${yearId}`, {
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(dashboard),
-  }).then(res => res.json());
+  });
+
+  return readJsonResponse<boolean>(response);
 }
