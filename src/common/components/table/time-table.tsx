@@ -11,17 +11,21 @@ interface Props {
   onInputValueNumberChange: (taskId: number, dateId: number, newValue: number) => void;
   onInputValueStringChange: (taskId: number, newValue: string) => void;
   onDeleteTask: (taskId: number) => void;
+  // The tasks can be read but not changed
+  isReadOnly: boolean;
+  // The tasks are being loaded or saved
+  isBusy: boolean;
 }
 
-export const TimeTable: React.FC<Props> = ({ trackerList, onInputValueNumberChange: onInputChange, onInputValueStringChange, onDeleteTask }) => {
+export const TimeTable: React.FC<Props> = ({ trackerList, onInputValueNumberChange: onInputChange, onInputValueStringChange, onDeleteTask, isReadOnly, isBusy }) => {
   const { month, year } = useTimeContext();
   const days = getDaysInMonth(month, year);
 
   return (
     <div className={classes.tableWrapper}>
-      <table className={classes.table}>
+      <table className={classes.table} aria-busy={isBusy}>
         <HeadTable days={days} />
-        <BodyTable trackList={trackerList} days={days} onInputValueNumberChange={onInputChange} onInputValueStringChange={onInputValueStringChange} onDeleteTask={onDeleteTask} />
+        <BodyTable trackList={trackerList} days={days} onInputValueNumberChange={onInputChange} onInputValueStringChange={onInputValueStringChange} onDeleteTask={onDeleteTask} isReadOnly={isReadOnly} />
       </table>
     </div>
   )

@@ -1,4 +1,5 @@
 import * as model from './api-model';
+import { readJsonResponse } from '@/common/helpers';
 
 const baseUrl = `${import.meta.env.VITE_BASE_URL}/api/create-account`;
 
@@ -13,9 +14,5 @@ export const createAccountMock = async (credentials: model.UserCredentials): Pro
 		body: JSON.stringify(credentials),
 	});
 
-	if (!response.ok) {
-		const body = await response.json().catch(() => null);
-		throw new Error(body?.error ?? `Status ${response.status}`);
-	}
-	return response.json();
+	return readJsonResponse<model.User>(response);
 };

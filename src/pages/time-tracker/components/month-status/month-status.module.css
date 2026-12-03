@@ -1,0 +1,39 @@
+/* Keeps its height when there is nothing to show, so the table doesn't jump */
+.container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  margin-top: 8px;
+}
+
+.message {
+  font-size: 14px;
+}
+
+.error {
+  color: var(--color-danger);
+  font-weight: bold;
+}
+
+/* Hidden from view but not from screen readers */
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.retryButton {
+  border: none;
+  background-color: var(--color-accent);
+  color: var(--color-text-on-color);
+  padding: 8px 16px;
+  cursor: pointer;
+  font-weight: bold;
+  border-radius: 4px;
+  font-size: 14px;
+}

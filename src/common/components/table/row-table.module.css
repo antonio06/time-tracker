@@ -51,3 +51,13 @@ img {
   cursor: pointer;
   padding: 0;
 }
+
+.cell input[readonly] {
+  color: var(--color-disabled-text);
+  cursor: not-allowed;
+}
+
+.deleteButton[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

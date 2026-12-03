@@ -11,9 +11,11 @@ interface Props {
   onInputValueNumberChange: (taskId: number, dateId: number, newValue: number) => void;
   onInputValueStringChange: (taskId: number, newValue: string) => void;
   onDeleteTask: (taskId: number) => void;
+  isReadOnly: boolean;
 }
 
-export const RowTable: React.FC<Props> = ({ track, days, onInputValueNumberChange, onInputValueStringChange, onDeleteTask }) => {
+// While read-only the controls use readOnly and aria-disabled, not disabled, so they keep the focus
+export const RowTable: React.FC<Props> = ({ track, days, onInputValueNumberChange, onInputValueStringChange, onDeleteTask, isReadOnly }) => {
   const handleDeleteTask = (taskId: number) => {
     onDeleteTask(taskId);
   }
@@ -23,7 +25,7 @@ export const RowTable: React.FC<Props> = ({ track, days, onInputValueNumberChang
   return (
     <tr>
       <td>
-        <button className={classes.deleteButton} onClick={() => handleDeleteTask(track.id)}><img src={trashIcon} alt={`Delete ${taskName}`} /></button>
+        <button className={classes.deleteButton} aria-disabled={isReadOnly || undefined} onClick={() => handleDeleteTask(track.id)}><img src={trashIcon} alt={`Delete ${taskName}`} /></button>
       </td>
       <td className={classes.cell}>
 
@@ -33,6 +35,7 @@ export const RowTable: React.FC<Props> = ({ track, days, onInputValueNumberChang
           className={classes.taskName}
           value={track.task}
           onChange={(e) => onInputValueStringChange(track.id, e.target.value)}
+          readOnly={isReadOnly}
         />
       </td>
       {
@@ -45,6 +48,7 @@ export const RowTable: React.FC<Props> = ({ track, days, onInputValueNumberChang
               value={getTaskHoursByDay(track, dateId)}
               onChange={(e) => onInputValueNumberChange(track.id, dateId, Number(e.target.value))}
               type="number"
+              readOnly={isReadOnly}
               disabled={isWeekend(date)}
             />
           </td>

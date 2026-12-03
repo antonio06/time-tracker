@@ -1,14 +1,14 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { TimeTable } from '@/common/components'
-import { ActionsComponent, MonthSelector, YearSelector } from './components';
+import { ActionsComponent, MonthSelector, MonthStatus, YearSelector } from './components';
 import { Alert, useHideMessage } from '@/common/components/alert';
 import * as vm from '@/common/model';
 import * as api from './api';
 import { getMonthName, createLatestRequestTracker } from '@/common/helpers';
 import { mapToVm, createEmptyTrack, mapToModel } from './time-tracker.mapper';
 import { exportTimesheetToExcel } from './time-tracker.excel';
-import { updateTaskHoursByDay } from './time-tracker.business';
+import { updateTaskHoursByDay, getPeriodChangeWarning, getSheetStatusMessage, type SheetStatus } from './time-tracker.business';
 import { getDaysInMonth } from '@/common/helpers';
 import { useTimeContext, useUserContext, useUnsavedChangesContext } from '@/common/context';
 import { switchRoutes } from '@/core/router';
@@ -23,6 +23,21 @@ export const TimeTrackerPage: React.FC = () => {
 
   const [requests] = React.useState(createLatestRequestTracker);
 
+  const [status, setStatus] = React.useState<SheetStatus>('loading');
+  const statusId = React.useId();
+  const isEditable = status === 'ready';
+
+  // Another month, year or user: the tasks on screen are not its tasks. Adjusted while rendering, not
+  // in an effect, so no frame shows them as editable under the new title. Nothing unsaved is lost,
+  // as the month and the year can't be changed with unsaved changes
+  const period = `${user.id}-${year}-${month}`;
+  const [shownPeriod, setShownPeriod] = React.useState(period);
+  if (shownPeriod !== period) {
+    setShownPeriod(period);
+    setStatus('loading');
+    setTrackerList([]);
+  }
+
   // Only the response of the latest request counts, whatever order they arrive in: an old
   // one would show the tasks of another month under the new title, or a wrong alert if it fails.
   // It also covers the reload after Save, which calls this same function.
@@ -35,18 +50,31 @@ export const TimeTrackerPage: React.FC = () => {
       if (result) {
         const mappedData = mapToVm(result);
         setTrackerList(mappedData);
+        setStatus('ready');
       } else {
+        setStatus('error');
         hideAlert('Failed to load tracker list', false, true);
       }
     }).catch((error) => {
       if (!isLatestRequest()) {
         return;
       }
+      setStatus('error');
       hideAlert(`Error loading tracker list: ${error}`, false, true);
     });
   }, [month, year, user.id, hideAlert, requests]);
 
+  const retryLoad = () => {
+    setStatus('loading');
+    loadedTrackerList();
+  };
+
+  // The unavailable controls can still be focused and clicked, so every action checks isEditable
   const handledInputValueNumberChange = (taskId: number, dateId: number, newValue: number) => {
+    if (!isEditable) {
+      return;
+    }
+
     const updatedTrackerList = trackerList.map(track => {
       return taskId === track.id ? updateTaskHoursByDay(track, dateId, newValue) : { ...track }
     })
@@ -56,16 +84,18 @@ export const TimeTrackerPage: React.FC = () => {
   }
 
   const handleMonthChange = (newMonth: number) => {
-    if (isDirty) {
-      hideAlert('You have unsaved changes. Please save before changing the month.', false, true);
+    const warning = getPeriodChangeWarning(status, isDirty, 'month');
+    if (warning) {
+      hideAlert(warning, false, true);
       return;
     }
     setMonth(newMonth);
   };
 
   const handleYearChange = (newYear: number) => {
-    if (isDirty) {
-      hideAlert('You have unsaved changes. Please save before changing the year.', false, true);
+    const warning = getPeriodChangeWarning(status, isDirty, 'year');
+    if (warning) {
+      hideAlert(warning, false, true);
       return;
     }
     setYear(newYear);
@@ -79,6 +109,10 @@ export const TimeTrackerPage: React.FC = () => {
   };
 
   const handledInputValueStringChange = (taskId: number, newValue: string) => {
+    if (!isEditable) {
+      return;
+    }
+
     const updatedTrackerList = trackerList.map(track => {
       return taskId === track.id ? { ...track, task: newValue } : { ...track }
     })
@@ -88,32 +122,53 @@ export const TimeTrackerPage: React.FC = () => {
   }
 
   const addTask = () => {
+    if (!isEditable) {
+      return;
+    }
+
     const newTask = createEmptyTrack(getDaysInMonth(month, year).length, month, year);
     setTrackerList(prev => [...prev, newTask]);
     setIsDirty(true);
   }
 
   const saveDashboard = () => {
+    if (!isEditable) {
+      return;
+    }
+
     const dashboardModel = mapToModel(trackerList);
+    setStatus('saving');
     api.saveDashboard(user.id, month, year, dashboardModel).then((isSaved) => {
       if (isSaved) {
         setIsDirty(false);
         hideAlert('Dashboard saved successfully', true, true);
+        // Not editable until the saved month is loaded: the response would overwrite the changes
+        setStatus('loading');
         loadedTrackerList();
       } else {
+        setStatus('ready');
         hideAlert('Failed to save dashboard', false, true);
       }
     }).catch((error) => {
+      setStatus('ready');
       hideAlert(`Error saving dashboard: ${error}`, false, true);
     });
   }
 
   const deleteTask = (taskId: number): void => {
+    if (!isEditable) {
+      return;
+    }
+
     setTrackerList(prev => prev.filter(track => track.id !== taskId));
     setIsDirty(true);
   }
 
   const generateExcelFile = async () => {
+    if (!isEditable) {
+      return;
+    }
+
     try {
       await exportTimesheetToExcel(trackerList, month, year);
     } catch (error) {
@@ -139,9 +194,10 @@ export const TimeTrackerPage: React.FC = () => {
           <MonthSelector onMonthChange={handleMonthChange} />
           <YearSelector onYearChange={handleYearChange} />
         </div>
-        <ActionsComponent onAddTask={addTask} onGenerateExcelFile={generateExcelFile} onSaveDashboard={saveDashboard} />
+        <ActionsComponent onAddTask={addTask} onGenerateExcelFile={generateExcelFile} onSaveDashboard={saveDashboard} isDisabled={!isEditable} statusId={statusId} />
       </div>
-      <TimeTable trackerList={trackerList} onInputValueNumberChange={handledInputValueNumberChange} onInputValueStringChange={handledInputValueStringChange} onDeleteTask={deleteTask} />
+      <MonthStatus id={statusId} status={status} message={getSheetStatusMessage(status, `${getMonthName(month)} ${year}`)} onRetry={retryLoad} />
+      <TimeTable trackerList={trackerList} onInputValueNumberChange={handledInputValueNumberChange} onInputValueStringChange={handledInputValueStringChange} onDeleteTask={deleteTask} isReadOnly={!isEditable} isBusy={status === 'loading' || status === 'saving'} />
 
       <Alert message={message} isSuccess={isSuccess} isVisible={isVisible} alertId={alertId} />
     </div>
