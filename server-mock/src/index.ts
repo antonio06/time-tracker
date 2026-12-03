@@ -7,6 +7,7 @@ import * as model from './api-model';
 import { routes } from './routes';
 import { mapWorkerToUser } from './mappers';
 import { maxDelayMs, failRate, randomDelay, randomFailure, logSimulation } from './simulation';
+import { isDashboardOfPeriod } from './validations';
 
 let workerDataListCopy: model.Worker[] = [{ ...workerData }];
 
@@ -45,10 +46,14 @@ app.get(routes.baseUrl, (context) => {
 });
 
 app.put(routes.baseUrl, async (context) => {
-  const updatedDashboard = await context.req.json<model.Dashboard[]>();
+  const updatedDashboard = await context.req.json<unknown>();
   const monthId = Number(context.req.query('monthId'));
   const yearId = Number(context.req.query('yearId'));
   const userId = Number(context.req.query('userId'));
+  // Checked before touching the data: a rejected request must not delete anything
+  if (!isDashboardOfPeriod(updatedDashboard, monthId, yearId)) {
+    return context.json({ error: `Every task must belong to month ${monthId} of ${yearId}` }, 400);
+  }
   const workerDataCopy = workerDataListCopy.find(user => user.id === userId);
   if (!workerDataCopy) {
     return context.json(false);

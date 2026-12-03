@@ -5,6 +5,16 @@ export interface LatestRequestTracker {
   invalidate: () => void;
 }
 
+// fetch only rejects on network errors, so an HTTP error has to be turned into one. Otherwise its
+// body is taken for data: an error object is truthy, and a rejected save would look saved
+export const readJsonResponse = async <T>(response: Response): Promise<T> => {
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.error ?? `Status ${response.status}`);
+  }
+  return response.json();
+};
+
 // Lets a page ignore the responses of old requests, whatever order they arrive in:
 // only the response of the latest started request is applied
 export const createLatestRequestTracker = (): LatestRequestTracker => {
