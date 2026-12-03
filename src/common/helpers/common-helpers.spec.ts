@@ -1,4 +1,4 @@
-import { getMonthName, formatHours } from './common-helpers';
+import { getMonthName, createHoursFormatter } from './common-helpers';
 
 describe('common helpers specs', () => {
   describe('getMonthName', () => {
@@ -36,7 +36,9 @@ describe('common helpers specs', () => {
     });
   });
 
-  describe('formatHours', () => {
+  describe('createHoursFormatter with en-US', () => {
+    const formatHours = createHoursFormatter('en-US');
+
     it('Should round a number to two decimal places', () => {
       // Arrange
       const value = 3.14159;
@@ -178,6 +180,110 @@ describe('common helpers specs', () => {
 
       // Assert
       expect(result).toBe('1234.50');
+    });
+  });
+
+  describe('createHoursFormatter with es-ES', () => {
+    const formatHours = createHoursFormatter('es-ES');
+
+    it('Should use a decimal comma', () => {
+      // Arrange
+      const value = 2.5;
+
+      // Act
+      const result = formatHours(value);
+
+      // Assert
+      expect(result).toBe('2,50');
+    });
+
+    it('Should round the decimal value half up', () => {
+      // Arrange
+      const value = 1.005;
+
+      // Act
+      const result = formatHours(value);
+
+      // Assert
+      expect(result).toBe('1,01');
+    });
+
+    it('Should round half away from zero a negative number', () => {
+      // Arrange
+      const value = -2.675;
+
+      // Act
+      const result = formatHours(value);
+
+      // Assert
+      expect(result).toBe('-2,68');
+    });
+
+    it('Should return 0,00 for zero and NaN', () => {
+      // Arrange
+      const values = [0, NaN];
+
+      // Act
+      const result = values.map((value) => formatHours(value));
+
+      // Assert
+      expect(result).toEqual(['0,00', '0,00']);
+    });
+
+    it('Should not show a negative zero when a negative number rounds to zero', () => {
+      // Arrange
+      const value = -0.001;
+
+      // Act
+      const result = formatHours(value);
+
+      // Assert
+      expect(result).toBe('0,00');
+    });
+
+    it('Should not add a thousands separator to the yearly total', () => {
+      // Arrange
+      const value = 1859.2;
+
+      // Act
+      const result = formatHours(value);
+
+      // Assert
+      expect(result).toBe('1859,20');
+    });
+
+    // es-ES only groups from five digits on, so this is the case that fails if grouping is turned on
+    it('Should not add a thousands separator to a five digit number', () => {
+      // Arrange
+      const value = 12345.5;
+
+      // Act
+      const result = formatHours(value);
+
+      // Assert
+      expect(result).toBe('12345,50');
+    });
+  });
+
+  describe('formatHours', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    // Checks the arguments of the formatter, not its output, which depends on the locale of the machine
+    it('Should create its formatter only once, with the default locale of the runtime', async () => {
+      // Arrange
+      const numberFormat = vi.spyOn(Intl, 'NumberFormat');
+      vi.resetModules();
+
+      // Act
+      const { formatHours } = await import('./common-helpers');
+      formatHours(1.5);
+      formatHours(2.5);
+
+      // Assert
+      expect(numberFormat).toHaveBeenCalledTimes(1);
+      expect(numberFormat).toHaveBeenCalledWith(undefined, expect.anything());
     });
   });
 });
