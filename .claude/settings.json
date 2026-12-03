@@ -9,11 +9,20 @@
       "Bash(npx vitest run *)",
       "Bash(git status)",
       "Bash(git diff *)",
-      "Bash(git log *)"
+      "Bash(git log *)",
+      "Bash(git switch -c *)"
     ],
     "deny": [
       "Read(./.env)",
-      "Bash(git push *)"
+      "Bash(git push *)",
+      "Bash(git switch --di*)",
+      "Bash(git switch * --di*)",
+      "Bash(git switch -f *)",
+      "Bash(git switch * -f)",
+      "Bash(git switch * -f *)",
+      "Bash(git switch --force *)",
+      "Bash(git switch * --force)",
+      "Bash(git switch * --force *)"
     ]
   },
   "hooks": {
