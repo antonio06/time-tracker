@@ -65,6 +65,10 @@ Si cambias lógica de `*.business.ts`, `*.excel.ts`, `*.mapper.ts`, `*.validatio
 - Antes de crearla, comprueba con `git status` que estás en `main` y sin cambios pendientes.
   Si no, para y avísame. No hagas `git pull`: lo hago yo antes de empezar.
 - Nunca hagas commit, push ni merge: los hago yo. A `main` solo llega lo que ha pasado el CI en un pull request.
+- El Backlog vive en los issues de GitHub, que son la fuente principal: en el `## Backlog` del README solo hay una línea por issue abierto, con su `#N` enlazado. Para añadir uno usa la skill `backlog-item`. Los issues van en inglés.
+- Si la tarea resuelve un issue, quita su línea del Backlog del README en la misma rama y dame `Closes #N` para la descripción del PR (con varios, la palabra va antes de cada número: `Closes #4, closes #7`). GitHub cierra el issue al hacer merge a `main`.
+- Si solo lo resuelve en parte, no pongas `Closes` ni quites la línea: dime qué queda pendiente para actualizar el issue.
+- Si durante una tarea encuentras un problema o una mejora fuera de su alcance, no lo arregles ni lo añadas al README a mano: propónmelo y, si te digo que sí, usa la skill `backlog-item`.
 
 ## Reglas
 - No instales dependencias nuevas sin preguntarme antes.
