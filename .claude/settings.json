@@ -10,7 +10,19 @@
       "Bash(git status)",
       "Bash(git diff *)",
       "Bash(git log *)",
-      "Bash(git switch -c *)"
+      "Bash(git switch -c *)",
+      "Bash(gh issue list *)",
+      "Bash(gh issue view *)",
+      "PowerShell(gh issue list *)",
+      "PowerShell(gh issue view *)"
+    ],
+    "ask": [
+      "Bash(gh issue create *)",
+      "Bash(gh issue new *)",
+      "Bash(gh label create *)",
+      "PowerShell(gh issue create *)",
+      "PowerShell(gh issue new *)",
+      "PowerShell(gh label create *)"
     ],
     "deny": [
       "Read(./.env)",
