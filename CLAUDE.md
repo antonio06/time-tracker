@@ -48,6 +48,7 @@ Si cambias lógica de `*.business.ts`, `*.excel.ts`, `*.mapper.ts`, `*.validatio
 - Hooks con el prefijo `React.` (`React.useState`, `React.useEffect`).
 - Tests: Vitest con `describe`/`it('Should ...')` y comentarios `// Arrange // Act // Assert`. `describe`, `it`, `expect`, `vi`, `beforeEach`, `afterEach`… son globals (`test.globals: true` en `vite.config.ts`, `vitest/globals` en `tsconfig.test.json`, que solo incluye los `*.spec.ts`; `tsconfig.app.json` los excluye, así que en el código de la app no existen): no los importes de `'vitest'`.
 - Parámetros sin usar con prefijo `_` (regla de ESLint).
+- Los archivos nuevos van con finales de línea LF y salto de línea al final. No conviertas los CRLF de un archivo existente salvo que te lo pida.
 
 ## Gotchas
 - Los meses son **1-based** (1 = enero) en toda la app y en la API. `Date.getMonth()` es 0-based.
@@ -69,6 +70,7 @@ Si cambias lógica de `*.business.ts`, `*.excel.ts`, `*.mapper.ts`, `*.validatio
 - Si la tarea resuelve un issue, quita su línea del Backlog del README en la misma rama y dame `Closes #N` para la descripción del PR (con varios, la palabra va antes de cada número: `Closes #4, closes #7`). GitHub cierra el issue al hacer merge a `main`.
 - Si solo lo resuelve en parte, no pongas `Closes` ni quites la línea: dime qué queda pendiente para actualizar el issue.
 - Si durante una tarea encuentras un problema o una mejora fuera de su alcance, no lo arregles ni lo añadas al README a mano: propónmelo y, si te digo que sí, usa la skill `backlog-item`.
+- Al terminar cualquier tarea que haya cambiado archivos, salvo las que solo cambian archivos `.md` fuera de `.claude/` (el README, `docs/`...; los `.md` de `.claude/`, como agentes y skills, sí lo lanzan), antes de darme el resumen, lanza el subagente `code-reviewer` (`.claude/agents/code-reviewer.md`) y espera a que termine. Hazlo después de lint, tests, build y la línea del Work log, para que revise el estado final. Pásale solo el enunciado de la tarea (y el número del issue, si lo hay), sin tu explicación de los cambios. Enséñame sus hallazgos sin aplicarlos: yo decido cuáles se arreglan.
 
 ## Reglas
 - No instales dependencias nuevas sin preguntarme antes.
