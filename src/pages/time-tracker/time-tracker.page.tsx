@@ -64,7 +64,11 @@ export const TimeTrackerPage: React.FC = () => {
     });
   }, [month, year, user.id, hideAlert, requests]);
 
+  // The alert on screen is about the month or the load being left behind
+  const clearAlert = () => hideAlert('', false, false);
+
   const retryLoad = () => {
+    clearAlert();
     setStatus('loading');
     loadedTrackerList();
   };
@@ -89,6 +93,7 @@ export const TimeTrackerPage: React.FC = () => {
       hideAlert(warning, false, true);
       return;
     }
+    clearAlert();
     setMonth(newMonth);
   };
 
@@ -98,6 +103,7 @@ export const TimeTrackerPage: React.FC = () => {
       hideAlert(warning, false, true);
       return;
     }
+    clearAlert();
     setYear(newYear);
   };
 
