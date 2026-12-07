@@ -25,7 +25,9 @@ export const Header: React.FC = () => {
 				<img src={userIcon} alt="User Icon" className={classes.icon} />
 				<p>{userContext.user.name}</p>
 			</div>
-			<img className={`${classes.logoutIcon} ${classes.icon}`} onClick={() => logout()} src={logoutIcon} alt="Logout Icon" />
+			<button type="button" className={classes.logoutButton} aria-label="Log out" onClick={logout}>
+				<img src={logoutIcon} alt="" className={classes.icon} />
+			</button>
 		</div>
 	);
 };

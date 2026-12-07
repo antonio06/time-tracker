@@ -340,6 +340,7 @@ Unit tests cover the pure logic of the app:
 | `server-mock/src/validations.spec.ts` | The tasks of a `PUT` must belong to the month and the year of the query |
 | `alert.business.spec.ts` | ARIA role of an alert: `status` for a success message, `alert` for an error or a warning |
 | `alert.component.spec.ts` | Both live regions of `Alert` stay mounted and empty without a message, and the message goes into the one of its type (rendered to a string with `react-dom/server`) |
+| `header.component.spec.ts` | The logout is a button with an accessible name and its icon is decorative (rendered to a string with `react-dom/server`) |
 | `login.validations.spec.ts` | Login form validation |
 | `login.mapper.spec.ts` | User API model → view model, and login credentials view model → API model |
 | `create-account.validations.spec.ts` | Create account form validation |
@@ -381,17 +382,23 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] Get the selectable years from the server (GET /api/years) ([#7](https://github.com/antonio06/time-tracker/issues/7))
 - [ ] Block Spain's national holidays like weekends ([#8](https://github.com/antonio06/time-tracker/issues/8))
 - [ ] Alerts hide after 3 seconds with no way to pause or close them (WCAG 2.2.1) ([#9](https://github.com/antonio06/time-tracker/issues/9))
-- [ ] Logout can't be used with the keyboard ([#10](https://github.com/antonio06/time-tracker/issues/10))
 - [ ] Type-check server-mock ([#11](https://github.com/antonio06/time-tracker/issues/11))
 - [ ] Add end-to-end tests with Playwright ([#12](https://github.com/antonio06/time-tracker/issues/12))
 - [ ] Show a loading state in the yearly summary ([#13](https://github.com/antonio06/time-tracker/issues/13))
 - [ ] Hour inputs accept negative numbers and more than two decimals ([#14](https://github.com/antonio06/time-tracker/issues/14))
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
 - [ ] Make code-reviewer trace what each new control and option does ([#16](https://github.com/antonio06/time-tracker/issues/16))
+- [ ] Inputs have no visible focus indicator (WCAG 2.4.7) ([#19](https://github.com/antonio06/time-tracker/issues/19))
 
 ## Work log
 
 ### 2026-12-07
+- The logout can be used with the keyboard (`fix/logout-keyboard`, [#10](https://github.com/antonio06/time-tracker/issues/10)). It was an `<img onClick>`: no focus, no button role and nothing on Enter or Space.
+  - **The change** (`header.component.tsx`). The icon is now inside a `<button type="button">` named "Log out", with `alt=""` as it is decorative. A native button needs no `tabIndex`, `role` or key handlers. `logout` did not change.
+  - **Look** (`header.module.css`). The button has no padding, border or background. Keyboard focus shows an outline in `--color-text-on-color` (5.54:1 on the header), on the button and not on the image, whose `filter` would invert it.
+  - **Tests.** `header.component.spec.ts` (2): 18 files and 136 tests (before, 17 and 134). Enter, Space and the focus style are not covered: they need a browser.
+  - **Backlog.** Found on the way, recorded and not fixed: the inputs have no visible focus ([#19](https://github.com/antonio06/time-tracker/issues/19)).
+  - **Browser.** Antonio checked it: the header looks the same, Tab shows the outline, Enter and Space log out, with unsaved changes the confirmation shows and **Cancel** stays on the page, a mouse click leaves no outline, and it works the same on the yearly summary. Not checked with a screen reader.
 - The alerts of the previous month no longer stay over the new one (`fix/hide-load-error-on-period-change`, [#5](https://github.com/antonio06/time-tracker/issues/5)). Alerts last 3 seconds, so one could still be on screen after switching.
   - **The change** (`time-tracker.page.tsx`). `clearAlert` calls `hideAlert` with `isVisible` set to `false`, so `useHideMessage` did not change. It runs when the month or the year does change, and on **Retry**.
   - **Wider than the issue**, decided by Antonio: a change of month or year hides any alert, not only the load error, as all of them are about the month being left. A blocked change still shows its warning.
