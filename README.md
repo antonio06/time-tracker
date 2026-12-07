@@ -264,8 +264,9 @@ Every load of the month (the one that runs when the month, the year or the user 
 Because **Save** replaces the whole month, saving a table that is empty or belongs to another month destroys data. The page keeps the state of the month on screen (`SheetStatus` in `time-tracker.business.ts`): `loading`, `ready`, `saving` or `error`. Only `ready` means that the tasks are the ones of the server for the month of the title, so it is the only state that allows editing, adding, deleting, saving and exporting:
 
 - When the month, the year or the user changes, the table is cleared and the state goes back to `loading` while rendering, before anything is shown under the new title.
-- A failed load stays blocked, with a **Retry** button. The selectors, the link to the yearly summary and logout keep working.
+- A failed load stays blocked, with a **Retry** button. The selectors, the link to the yearly summary and logout keep working. **Retry** hides the alert of the failed load.
 - While saving, and until the reload that follows arrives, the month can be read but not edited, and the month and the year can't be changed.
+- Changing the month or the year hides whatever alert is on screen, as it is about the month being left. A blocked change keeps the month and shows why.
 
 Unavailable buttons use `aria-disabled` and the table inputs `readOnly`, not `disabled`, so they don't lose the focus. As a second line of defense, the server rejects a `PUT` with tasks of another month with a `400`.
 
@@ -376,7 +377,6 @@ import { Header } from '@/common/components/header';
 
 The full description of each item is in its GitHub issue. This list only has one line per open issue.
 
-- [ ] Hide the load error alert when the month or year changes ([#5](https://github.com/antonio06/time-tracker/issues/5))
 - [ ] A pending save can be overtaken or hang ([#6](https://github.com/antonio06/time-tracker/issues/6))
 - [ ] Get the selectable years from the server (GET /api/years) ([#7](https://github.com/antonio06/time-tracker/issues/7))
 - [ ] Block Spain's national holidays like weekends ([#8](https://github.com/antonio06/time-tracker/issues/8))
@@ -390,6 +390,16 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] Make code-reviewer trace what each new control and option does ([#16](https://github.com/antonio06/time-tracker/issues/16))
 
 ## Work log
+
+### 2026-12-07
+- The alerts of the previous month no longer stay over the new one (`fix/hide-load-error-on-period-change`, [#5](https://github.com/antonio06/time-tracker/issues/5)). Alerts last 3 seconds, so one could still be on screen after switching.
+  - **The change** (`time-tracker.page.tsx`). `clearAlert` calls `hideAlert` with `isVisible` set to `false`, so `useHideMessage` did not change. It runs when the month or the year does change, and on **Retry**.
+  - **Wider than the issue**, decided by Antonio: a change of month or year hides any alert, not only the load error, as all of them are about the month being left. A blocked change still shows its warning.
+  - **Retry** hides it too: otherwise the old error would stay on screen while the same month loads again, or over its tasks once they arrive.
+  - **Limit.** Only the alert already on screen is hidden. An Excel export that fails after the change would still show its error.
+  - No new tests: the change is in the page, which has no component test.
+  - **Browser.** Antonio checked it. With `MOCK_MAX_DELAY_MS=5000` and `MOCK_FAIL_RATE=1`, changing the month or the year hides the load error at once, and **Retry** hides it until the load fails again. With no variables, changing the month hides "Dashboard saved successfully", and with unsaved changes the month stays and its warning shows for its 3 seconds.
+  - **Review.** `code-reviewer` used paths relative to the repository root in its findings, so the line of its instructions that was still untested (2026-12-04) is now checked.
 
 ### 2026-12-04
 - Added the `code-reviewer` subagent (`.claude/agents/code-reviewer.md`, `chore/code-reviewer-agent`; no app code changes). With its own clean context, it reviews the changes of a task against `main`, including uncommitted and new files, and returns findings by severity (`error` / `aviso` / `sugerencia`) without fixing anything. It checks the `CLAUDE.md` rules, the documentation, the line endings and final newline of new files, comments that don't match the code, and behavior errors that can be described with a concrete action and its wrong result. `CLAUDE.md` ("Ramas") now says to launch it at the end of every task that changes files, except one that only changes `.md` files outside `.claude/` (the README, `docs/`...). Changes to the `.md` files of `.claude/`, such as agents and skills, do launch it. It also says to show its findings without applying them.
