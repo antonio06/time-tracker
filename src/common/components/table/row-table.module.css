@@ -20,10 +20,6 @@ input::-webkit-inner-spin-button {
   margin: 0;
 }
 
-input:focus {
-  outline: none;
-}
-
 .cell {
   text-align: center;
   padding: 10px;
@@ -50,6 +46,11 @@ img {
   border: none;
   cursor: pointer;
   padding: 0;
+}
+
+/* With width: 100%, side padding makes the input stick out of its cell, and the next one covers its focus outline */
+.cell input {
+  padding-inline: 0;
 }
 
 .cell input[readonly] {
