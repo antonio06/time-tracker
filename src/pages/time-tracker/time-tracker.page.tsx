@@ -1,8 +1,9 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { TimeTable } from '@/common/components'
-import { ActionsComponent, MonthSelector, MonthStatus, YearSelector } from './components';
+import { ActionsComponent, MonthSelector, YearSelector } from './components';
 import { Alert, useHideMessage } from '@/common/components/alert';
+import { LoadStatusLine } from '@/common/components/load-status';
 import * as vm from '@/common/model';
 import * as api from './api';
 import { getMonthName, createLatestRequestTracker } from '@/common/helpers';
@@ -202,7 +203,7 @@ export const TimeTrackerPage: React.FC = () => {
         </div>
         <ActionsComponent onAddTask={addTask} onGenerateExcelFile={generateExcelFile} onSaveDashboard={saveDashboard} isDisabled={!isEditable} statusId={statusId} />
       </div>
-      <MonthStatus id={statusId} status={status} message={getSheetStatusMessage(status, `${getMonthName(month)} ${year}`)} onRetry={retryLoad} />
+      <LoadStatusLine id={statusId} status={status} message={getSheetStatusMessage(status, `${getMonthName(month)} ${year}`)} onRetry={retryLoad} />
       <TimeTable trackerList={trackerList} onInputValueNumberChange={handledInputValueNumberChange} onInputValueStringChange={handledInputValueStringChange} onDeleteTask={deleteTask} isReadOnly={!isEditable} isBusy={status === 'loading' || status === 'saving'} />
 
       <Alert message={message} isSuccess={isSuccess} isVisible={isVisible} alertId={alertId} />

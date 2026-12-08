@@ -1,9 +1,10 @@
 import * as vm from '@/common/model';
 import { getDaysInMonth, getShortDayLabel } from '@/common/helpers';
+import type { LoadStatus } from '@/common/components/load-status';
 
 // State of the month on screen. Only 'ready' means that the tasks are the ones of the server for the
 // month of the title, so it is the only status that allows editing, saving and exporting them
-export type SheetStatus = 'loading' | 'ready' | 'saving' | 'error';
+export type SheetStatus = LoadStatus | 'saving';
 
 // Status line of the page, also announced by screen readers. periodName is e.g. "December 2026"
 export const getSheetStatusMessage = (status: SheetStatus, periodName: string): string => {

@@ -1,6 +1,17 @@
 import * as vm from '@/common/model';
 import { getDaysInMonth, getTaskTotal, isWeekend } from '@/common/helpers';
+import type { LoadStatus } from '@/common/components/load-status';
 import type { YearlySummaryVm } from './yearly-summary.vm';
+
+// Status line of the page, also announced by screen readers
+export const getSummaryStatusMessage = (status: LoadStatus, year: number): string => {
+  const messages: Record<LoadStatus, string> = {
+    loading: `Loading ${year}…`,
+    ready: `${year} loaded.`,
+    error: `${year} could not be loaded.`,
+  };
+  return messages[status];
+};
 
 const MONTHS_OF_YEAR = Array.from({ length: 12 }, (_, index) => index + 1);
 
