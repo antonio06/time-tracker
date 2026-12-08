@@ -68,7 +68,7 @@
 :root {
   --color-primary: #176e83;       /* header and footer background */
   --color-text-on-color: #f8f9fa; /* text on coloured backgrounds */
-  --color-accent: #3900f5;        /* Add Task, Login and Create Account buttons, input borders */
+  --color-accent: #3900f5;        /* Add Task, Login and Create Account buttons, input borders and focus outline */
   --color-save: #8438df;          /* Save button */
   --color-excel: #327054;         /* Generate excel button */
   --color-success: #1c7500;       /* success alert */
@@ -114,6 +114,10 @@ body {
 }
 button, input, select, textarea {
 	font-family: inherit;
+}
+input:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
 }
 ol, ul {
 	list-style: none;

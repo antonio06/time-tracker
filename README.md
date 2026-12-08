@@ -388,9 +388,18 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] Hour inputs accept negative numbers and more than two decimals ([#14](https://github.com/antonio06/time-tracker/issues/14))
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
 - [ ] Make code-reviewer trace what each new control and option does ([#16](https://github.com/antonio06/time-tracker/issues/16))
-- [ ] Inputs have no visible focus indicator (WCAG 2.4.7) ([#19](https://github.com/antonio06/time-tracker/issues/19))
+- [ ] Element selectors in CSS Modules style the whole app ([#21](https://github.com/antonio06/time-tracker/issues/21))
 
 ## Work log
+
+### 2026-12-08
+- The inputs show where the keyboard focus is (`fix/input-focus-visible`, [#19](https://github.com/antonio06/time-tracker/issues/19)). `input:focus { outline: none; }` in `row-table.module.css` removed the outline of every input of the app, as CSS Modules only scope class names.
+  - **The change.** That rule is gone, and `index.css` has an `input:focus-visible` outline of 2px in `--color-accent` (8.43:1 on white, WCAG asks for 3:1), with a 2px offset. Antonio chose it over the browser's default outline, so it does not depend on the browser.
+  - **Mouse.** A click on an input shows the outline too: browsers match `:focus-visible` on any focused text field.
+  - **Table cells.** In the browser, on December 3 the right side of the outline was hidden under the cell of day 4, and the box was not centered. The inputs are `width: 100%` plus 10px of side padding, so they stuck out 10px. Inside the table they now have no side padding (`.cell input` in `row-table.module.css`), and neither does `.dayTotal`, which copies their box. Numbers, totals and task names move 10px to the left. Login and create account are not affected. `box-sizing: border-box` was ruled out, as it would take 20px off the writing area.
+  - **Backlog.** The other element selectors of the CSS Modules are still global, recorded and not fixed ([#21](https://github.com/antonio06/time-tracker/issues/21)).
+  - No new tests, as it is CSS only. In the built CSS the old rule is gone and the new ones are there.
+  - **Browser.** Antonio checked it. In the table the outline is complete and centered (October 5 and 30), and the numbers and totals are centered under their day (before, about 10px to the right). The Task column did not get narrower and the task name reads well. Login and create account look the same, and Tab shows their outline.
 
 ### 2026-12-07
 - The logout can be used with the keyboard (`fix/logout-keyboard`, [#10](https://github.com/antonio06/time-tracker/issues/10)). It was an `<img onClick>`: no focus, no button role and nothing on Enter or Space.
