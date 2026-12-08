@@ -16,7 +16,7 @@ A web application to track working hours per task across a monthly calendar, wit
 - ⚠️ **Unsaved changes protection**: you get a warning when you change month, open the yearly summary, log out or close the tab with unsaved changes
 - ⏳ **Loading and saving states**: editing, **Save** and the Excel export are only available once the selected month is loaded. A status line, announced to screen readers, says what is going on, with a **Retry** button if the load fails
 - 📊 **Export to Excel**: generates a formatted `.xlsx` file of the current month
-- 📈 **Yearly summary**: total hours worked in the year and average hours per working day (Monday to Friday)
+- 📈 **Yearly summary**: total hours worked in the year and average hours per working day (Monday to Friday). It shows a dash instead of the figures until the year is loaded, with a **Retry** button if the load fails
 - 🔔 **Alert notifications** for success and error feedback, announced to screen readers
 - 🔌 **Mock / real API switch** via environment variable
 
@@ -154,7 +154,7 @@ The workflow only reports the result. Blocking the merge is a repository setting
 └── src/
     ├── common/
     │   ├── api/                  # API models shared across pages (each page re-exports them)
-    │   ├── components/           # Shared UI: alert, header, footer, table
+    │   ├── components/           # Shared UI: alert, header, footer, load status line, table
     │   ├── context/              # React contexts (see below)
     │   ├── helpers/              # Date utilities, the totals shared by the table and the Excel, the hours formatting and the latest-request tracker
     │   └── model/                # Dashboard view models shared across pages
@@ -328,10 +328,11 @@ Unit tests cover the pure logic of the app:
 | Spec | Covers |
 |---|---|
 | `time-tracker.business.spec.ts` | Day labels for the Excel export header, editing the hours of a day (duplicated, missing and out-of-month days), the status message of the month and when the month or the year can't be changed |
-| `month-status.component.spec.ts` | The status message stays in a live region in every state, and **Retry** is only offered after a failed load (rendered to a string with `react-dom/server`) |
+| `load-status.component.spec.ts` | The status message stays in a live region in every state, and **Retry** is only offered after a failed load (rendered to a string with `react-dom/server`) |
 | `time-tracker.excel.spec.ts` | Excel workbook content and styles, file name and file download |
 | `time-tracker.mapper.spec.ts` | API model ⇄ view model mapping |
-| `yearly-summary.business.spec.ts` | Working days of a year, year total (tasks of other years, invalid months and days outside the month are left out) and average hours per working day |
+| `yearly-summary.business.spec.ts` | Status message of the year, working days of a year, year total (tasks of other years, invalid months and days outside the month are left out) and average hours per working day |
+| `summary-list.component.spec.ts` | Without a summary, a dash hidden from screen readers instead of each figure; a year with no hours still shows zeros; busy only while loading (rendered to a string with `react-dom/server`) |
 | `yearly-summary.mapper.spec.ts` | API model → view model mapping of the tasks of the year |
 | `totals-helpers.spec.ts` | Totals per task, per day and per month, shared by the table and the Excel export |
 | `time-helpers.spec.ts` | Days of the month, day labels, weekend detection and the range of years (`getYearRange`) |
@@ -384,7 +385,6 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] Alerts hide after 3 seconds with no way to pause or close them (WCAG 2.2.1) ([#9](https://github.com/antonio06/time-tracker/issues/9))
 - [ ] Type-check server-mock ([#11](https://github.com/antonio06/time-tracker/issues/11))
 - [ ] Add end-to-end tests with Playwright ([#12](https://github.com/antonio06/time-tracker/issues/12))
-- [ ] Show a loading state in the yearly summary ([#13](https://github.com/antonio06/time-tracker/issues/13))
 - [ ] Hour inputs accept negative numbers and more than two decimals ([#14](https://github.com/antonio06/time-tracker/issues/14))
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
 - [ ] Make code-reviewer trace what each new control and option does ([#16](https://github.com/antonio06/time-tracker/issues/16))
@@ -393,6 +393,13 @@ The full description of each item is in its GitHub issue. This list only has one
 ## Work log
 
 ### 2026-12-08
+- The yearly summary no longer shows zeros that are not data (`feat/yearly-summary-loading`, [#13](https://github.com/antonio06/time-tracker/issues/13)). It started with a summary of zeros, so it showed `0.00` while loading, and kept showing it if the load failed, once the alert was gone.
+  - **The change.** The page has a `LoadStatus` (`loading`, `ready`, `error`) and no summary until the year is loaded. Both cards show a dash instead, with `aria-hidden` as the status line already says what is going on, and the list is `aria-busy` while loading. A year with no hours still shows `0.00`.
+  - **Wider than the issue**, decided by Antonio: a failed load keeps the dashes, with a fixed message and a **Retry** button.
+  - **Shared status line.** `MonthStatus` moved from the time tracker to `common/components/load-status` as `LoadStatusLine`, since pages can't import from each other. Its `id` is now optional, and it has a new `align="start"` option that the time tracker does not use. `SheetStatus` is now `LoadStatus | 'saving'`.
+  - **No latest-request tracker**: the year can't change while the page is mounted, and **Retry** only exists after a failure. In development, StrictMode sends the first load twice: if only one of them failed, the status would be that of the one that arrives last.
+  - **Tests.** `summary-list.component.spec.ts` (4) and `getSummaryStatusMessage` (1): 19 files and 141 tests (before, 18 and 136). The page has no component test.
+  - **Browser.** Antonio checked it: with a slow API, 2026 and 2025 load as expected; a failed load works with **Retry**, and Tab moves on correctly from there; the status line of the time tracker is still centered. Not checked with a screen reader.
 - The inputs show where the keyboard focus is (`fix/input-focus-visible`, [#19](https://github.com/antonio06/time-tracker/issues/19)). `input:focus { outline: none; }` in `row-table.module.css` removed the outline of every input of the app, as CSS Modules only scope class names.
   - **The change.** That rule is gone, and `index.css` has an `input:focus-visible` outline of 2px in `--color-accent` (8.43:1 on white, WCAG asks for 3:1), with a 2px offset. Antonio chose it over the browser's default outline, so it does not depend on the browser.
   - **Mouse.** A click on an input shows the outline too: browsers match `:focus-visible` on any focused text field.

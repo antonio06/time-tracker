@@ -1,4 +1,4 @@
-/* Keeps its height when there is nothing to show, so the table doesn't jump */
+/* Keeps its height when there is nothing to show, so the content below doesn't jump */
 .container {
   display: flex;
   justify-content: center;
@@ -6,6 +6,11 @@
   gap: 12px;
   min-height: 36px;
   margin-top: 8px;
+}
+
+/* Declared after .container, so its justify-content wins */
+.alignStart {
+  justify-content: flex-start;
 }
 
 .message {

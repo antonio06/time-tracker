@@ -1,5 +1,6 @@
 import * as vm from '@/common/model';
-import { getWorkingDaysInYear, getYearTotal, getYearlySummary } from './yearly-summary.business';
+import type { LoadStatus } from '@/common/components/load-status';
+import { getSummaryStatusMessage, getWorkingDaysInYear, getYearTotal, getYearlySummary } from './yearly-summary.business';
 
 const createTracker = (
   id: number,
@@ -15,6 +16,19 @@ const createTracker = (
 });
 
 describe('yearly summary business spec', () => {
+  describe('getSummaryStatusMessage', () => {
+    it('Should say the year and what is happening to it in every status', () => {
+      // Arrange
+      const statuses: LoadStatus[] = ['loading', 'ready', 'error'];
+
+      // Act
+      const result = statuses.map((status) => getSummaryStatusMessage(status, 2026));
+
+      // Assert
+      expect(result).toEqual(['Loading 2026…', '2026 loaded.', '2026 could not be loaded.']);
+    });
+  });
+
   describe('getWorkingDaysInYear', () => {
     it('Should return 261 working days for 2026', () => {
       // Arrange
