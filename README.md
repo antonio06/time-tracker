@@ -387,10 +387,22 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] Add end-to-end tests with Playwright ([#12](https://github.com/antonio06/time-tracker/issues/12))
 - [ ] Hour inputs accept negative numbers and more than two decimals ([#14](https://github.com/antonio06/time-tracker/issues/14))
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
-- [ ] Make code-reviewer trace what each new control and option does ([#16](https://github.com/antonio06/time-tracker/issues/16))
 - [ ] Element selectors in CSS Modules style the whole app ([#21](https://github.com/antonio06/time-tracker/issues/21))
 
 ## Work log
+
+### 2026-12-09
+- `code-reviewer` is told to follow what each new control and option does (`chore/code-reviewer-trace-controls`, [#16](https://github.com/antonio06/time-tracker/issues/16); no app code changes).
+  - **The change.** Check e ("Behavior errors") of `.claude/agents/code-reviewer.md` has a new point: for every control or option that the changes add or modify, including the empty or default ones, follow the code from its handler to where it ends, through every guard and helper, note which values the handler ignores or rejects, and decide it from the code, not from what the README says.
+  - **Baseline.** Before editing the agent, two runs with the previous prompt, asked only to "review the branch", on temporary changes with planted problems (never committed, deleted afterwards):
+    1. A `<select>` whose empty default option `Sort by` is ignored by its handler, and a `Weekends only` button whose handler rejects its value.
+    2. A `<select>` whose option `Without hours` has `value="empty"`, while the helper, in another new file, only has the key `no-hours`, so the handler returns without changing anything.
+  - **Result.** Both runs saw the uncommitted changes and reported every planted problem: `Weekends only` and `Without hours` as `error`, `Sort by` as `aviso`. The second run followed the option to the keys of the helper. They also reported real problems of the planted code (rows hidden while editing, no spec, no Work log entry).
+  - **Not demonstrated.** The previous prompt already found both cases, so the new point is a reinforcement with no proven improvement. It has only been loaded, not exercised: the final review (below) ran with it after reloading the window, but the branch adds no controls or options to trace. The first case was not blind, as the README describes its shape (the Backlog line of #16 and the entry of 2026-12-04) and the agent said so about `Sort by`. The second is not described there, although it has the same general shape. The only miss of the previous prompt is still the one on `4af3b56`.
+  - **Backlog.** #16 is closed and its line is removed, because the instruction it asked for is added, although the improvement is not demonstrated.
+  - **Cost.** Each baseline run used about 67,000 tokens and took between 1.5 and 2 minutes.
+  - **Final review.** The first one, launched before reloading the window, got no diff: the hook of the agent blocked its four `git` calls (`timed out; blocking because onFailure is "block"`), so it only read the final files and had to be repeated. The cause of the timeout was not found. After reloading the window, the repeat ran `git` normally and reported no findings, using about 58,000 tokens in 1 minute.
+  - Checks: `npm run lint`, `npm run test:run` (19 files and 141 tests, as before) and `npm run build` pass.
 
 ### 2026-12-08
 - The yearly summary no longer shows zeros that are not data (`feat/yearly-summary-loading`, [#13](https://github.com/antonio06/time-tracker/issues/13)). It started with a summary of zeros, so it showed `0.00` while loading, and kept showing it if the load failed, once the alert was gone.
