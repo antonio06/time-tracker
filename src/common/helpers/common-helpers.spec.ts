@@ -1,4 +1,4 @@
-import { getMonthName, createHoursFormatter } from './common-helpers';
+import { getMonthName, createHoursFormatter, roundHours } from './common-helpers';
 
 describe('common helpers specs', () => {
   describe('getMonthName', () => {
@@ -265,25 +265,143 @@ describe('common helpers specs', () => {
     });
   });
 
+  // roundHours has its locale fixed, so these specs don't depend on the machine
+  describe('roundHours', () => {
+    it('Should round the decimal value, not the binary one (1.005 is stored as 1.00499...)', () => {
+      // Arrange
+      const value = 1.005;
+
+      // Act
+      const result = roundHours(value);
+
+      // Assert
+      expect(result).toBe(1.01);
+    });
+
+    it('Should round half up a positive number stored just below the half', () => {
+      // Arrange
+      const value = 2.675;
+
+      // Act
+      const result = roundHours(value);
+
+      // Assert
+      expect(result).toBe(2.68);
+    });
+
+    it('Should round half away from zero a negative number', () => {
+      // Arrange
+      const value = -2.675;
+
+      // Act
+      const result = roundHours(value);
+
+      // Assert
+      expect(result).toBe(-2.68);
+    });
+
+    it('Should carry over to the units when rounding up', () => {
+      // Arrange
+      const value = 1.999;
+
+      // Act
+      const result = roundHours(value);
+
+      // Assert
+      expect(result).toBe(2);
+    });
+
+    it('Should hide the floating point error of a sum', () => {
+      // Arrange
+      const value = 0.1 + 0.2;
+
+      // Act
+      const result = roundHours(value);
+
+      // Assert
+      expect(result).toBe(0.3);
+    });
+
+    it('Should not change a number that has two decimals or less', () => {
+      // Arrange
+      const values = [0, 7.5, 8, 0.25, 12.34];
+
+      // Act
+      const result = values.map((value) => roundHours(value));
+
+      // Assert
+      expect(result).toEqual(values);
+    });
+
+    it('Should return a positive zero when a negative number rounds to zero', () => {
+      // Arrange
+      const value = -0.001;
+
+      // Act
+      const result = roundHours(value);
+
+      // Assert
+      expect(Object.is(result, 0)).toBe(true);
+    });
+
+    it('Should return 0 for NaN', () => {
+      // Arrange
+      const value = NaN;
+
+      // Act
+      const result = roundHours(value);
+
+      // Assert
+      expect(result).toBe(0);
+    });
+
+    // With a thousands separator the text would be '1,234.50' and Number would give NaN
+    it('Should not break a number of four digits or more', () => {
+      // Arrange
+      const values = [1234.5, 12345.678];
+
+      // Act
+      const result = values.map((value) => roundHours(value));
+
+      // Assert
+      expect(result).toEqual([1234.5, 12345.68]);
+    });
+
+    it('Should make a total of rounded hours show the right figure', () => {
+      // Arrange
+      const formatHours = createHoursFormatter('en-US');
+      const roundedHours = roundHours(1.005);
+
+      // Act
+      const result = formatHours(7.5 + roundedHours);
+
+      // Assert
+      expect(result).toBe('8.51');
+    });
+  });
+
   describe('formatHours', () => {
     afterEach(() => {
       vi.restoreAllMocks();
     });
 
-    // Checks the arguments of the formatter, not its output, which depends on the locale of the machine
+    // Checks the arguments of the formatter, not its output, which depends on the locale of the machine.
+    // Importing the module builds its formatters (this one and the en-US one of roundHours), and
+    // formatting must not build any more
     it('Should create its formatter only once, with the default locale of the runtime', async () => {
       // Arrange
       const numberFormat = vi.spyOn(Intl, 'NumberFormat');
       vi.resetModules();
+      const { formatHours } = await import('./common-helpers');
+      const callsAfterImport = numberFormat.mock.calls.length;
 
       // Act
-      const { formatHours } = await import('./common-helpers');
       formatHours(1.5);
       formatHours(2.5);
 
       // Assert
-      expect(numberFormat).toHaveBeenCalledTimes(1);
-      expect(numberFormat).toHaveBeenCalledWith(undefined, expect.anything());
+      expect(numberFormat).toHaveBeenCalledTimes(callsAfterImport);
+      expect(numberFormat.mock.calls.filter(([locale]) => locale === undefined)).toHaveLength(1);
     });
   });
 });

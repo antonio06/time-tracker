@@ -32,6 +32,10 @@ export const getDaysOfMonth = (month: number, year: number): string[] => (
   month >= 1 && month <= 12 ? getDaysInMonth(month, year).map(getShortDayLabel) : []
 );
 
+// Hours worked can't be negative. The page ignores a value that is not valid, so the input goes back to
+// the one it had. NaN and Infinity can't come out of a number input, but they would break every total
+export const isValidHours = (value: number): boolean => Number.isFinite(value) && value >= 0;
+
 // Sets the hours of one task on one day. Leaves a single entry for that day whatever the task had
 // (none, one or several), so getTaskHoursByDay returns exactly the typed value. Entries of other days,
 // including those outside the month, are kept as they are. The result is sorted by day.

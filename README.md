@@ -10,7 +10,7 @@ A web application to track working hours per task across a monthly calendar, wit
 - 📅 **Monthly calendar view** with one column per day of the month
 - 🗓️ **Month and year selectors** to navigate between months and years
 - ✅ **Add, rename and delete tasks** directly in the table
-- ⏱️ **Edit worked hours per day** (weekends are disabled)
+- ⏱️ **Edit worked hours per day** (weekends are disabled). Negative hours are not accepted, and the hours are rounded to two decimals when you leave the cell or press Enter
 - ➕ **Per-task, per-day and grand totals**, recalculated as you type and shown with the decimal separator of the browser's language, like the hour inputs
 - 💾 **Save changes** to the backend. All edits (adding, renaming and deleting tasks, and changing hours) stay local until you press **Save**
 - ⚠️ **Unsaved changes protection**: you get a warning when you change month, open the yearly summary, log out or close the tab with unsaved changes
@@ -327,7 +327,7 @@ Unit tests cover the pure logic of the app:
 
 | Spec | Covers |
 |---|---|
-| `time-tracker.business.spec.ts` | Day labels for the Excel export header, editing the hours of a day (duplicated, missing and out-of-month days), the status message of the month and when the month or the year can't be changed |
+| `time-tracker.business.spec.ts` | Day labels for the Excel export header, editing the hours of a day (duplicated, missing and out-of-month days), the status message of the month, when the month or the year can't be changed and which hours are valid (no negative numbers) |
 | `load-status.component.spec.ts` | The status message stays in a live region in every state, and **Retry** is only offered after a failed load (rendered to a string with `react-dom/server`) |
 | `time-tracker.excel.spec.ts` | Excel workbook content and styles, file name and file download |
 | `time-tracker.mapper.spec.ts` | API model ⇄ view model mapping |
@@ -336,7 +336,7 @@ Unit tests cover the pure logic of the app:
 | `yearly-summary.mapper.spec.ts` | API model → view model mapping of the tasks of the year |
 | `totals-helpers.spec.ts` | Totals per task, per day and per month, shared by the table and the Excel export |
 | `time-helpers.spec.ts` | Days of the month, day labels, weekend detection and the range of years (`getYearRange`) |
-| `common-helpers.spec.ts` | Month names and hours formatting in `en-US` and `es-ES` (two decimals, half away from zero on the decimal value, no `-0.00`, no thousands separator), and that `formatHours` builds its formatter once, with the default locale of the runtime |
+| `common-helpers.spec.ts` | Month names and hours formatting in `en-US` and `es-ES` (two decimals, half away from zero on the decimal value, no `-0.00`, no thousands separator), and that `formatHours` builds its formatter once, with the default locale of the runtime. `roundHours`: the same rounding rule as `formatHours` but returning a number, in any locale of the machine (no `-0`, no thousands separator) |
 | `request-helpers.spec.ts` | Latest-request tracker (`createLatestRequestTracker`): only the latest request counts, also when the responses arrive out of order, and invalidating the pending ones. `readJsonResponse`: an HTTP error becomes a rejection with the `error` of the body or the status |
 | `server-mock/src/validations.spec.ts` | The tasks of a `PUT` must belong to the month and the year of the query |
 | `alert.business.spec.ts` | ARIA role of an alert: `status` for a success message, `alert` for an error or a warning |
@@ -385,13 +385,21 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] Alerts hide after 3 seconds with no way to pause or close them (WCAG 2.2.1) ([#9](https://github.com/antonio06/time-tracker/issues/9))
 - [ ] Type-check server-mock ([#11](https://github.com/antonio06/time-tracker/issues/11))
 - [ ] Add end-to-end tests with Playwright ([#12](https://github.com/antonio06/time-tracker/issues/12))
-- [ ] Hour inputs accept negative numbers and more than two decimals ([#14](https://github.com/antonio06/time-tracker/issues/14))
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
 - [ ] Element selectors in CSS Modules style the whole app ([#21](https://github.com/antonio06/time-tracker/issues/21))
 
 ## Work log
 
 ### 2026-12-09
+- The hour inputs no longer keep negative numbers or more than two decimals (`fix/hour-input-validation`, [#14](https://github.com/antonio06/time-tracker/issues/14)). Before, `7.5 + 1.005 = 8.504999…` showed `8.50` in the day total, and the arrow ↓ went below 0.
+  - **Decisions** (Antonio): block negative numbers, two decimals (not quarter hours), and leave the mock server alone: it still accepts any hours in the `PUT`.
+  - **Rounding.** `roundHours` (`common/helpers/common-helpers.ts`) uses the rule of `formatHours` (the decimal value, half away from zero): it formats with `createHoursFormatter('en-US')` and reads the text back with `Number`. The locale is fixed so the text always has a "." and no thousands separator, whatever the machine: with grouping, `1234.5` would be `'1,234.50'` and `Number` would give `NaN` (checked in Node). `toFixed` and the `Number(x + 'e2')` trick are not used, for the reasons of 2026-12-01. `-0.001` gives `0` (not `-0`) and `NaN` gives `0`.
+  - **When.** The cell (`row-table.component.tsx`) rounds when it loses focus and when Enter is pressed, not on every key press, or `1.005` could not be typed. It reads the state, not the input, and only changes it if the rounding changes something, so leaving a cell that was not edited does not mark the month as unsaved. As every value is rounded when its cell is left, the `PUT` and the Excel get two decimals too, and sums of two decimal values never land on a half cent: `7.5 + 1.01` shows `8.51` (checked in Node that `7.5 + 1.005` shows `8.50` without the rounding).
+  - **Negative numbers.** The inputs have `min="0"` and `isValidHours` (`time-tracker.business.ts`) rejects a negative value, `NaN` and `Infinity`. The page handler ignores an invalid value instead of changing it to 0: React puts the previous value back, so a "-" typed in front of a 5 does not lose the 5, and nothing is marked as unsaved. `updateTaskHoursByDay` still stores exactly what was typed.
+  - **Tests.** `roundHours` (10) and `isValidHours` (3): 19 files and 154 tests (before, 141). The test "Should create its formatter only once…" had to change: the module now builds two formatters (the one of the app and the en-US one of `roundHours`), so it counts the calls after the import, checks that formatting adds none and that exactly one has no locale. The cell and the page have no component test, so blur, Enter and `min` are not covered.
+  - **Not done.** There is no maximum per day, and the inputs have no `step`, so the arrow ↑ on `7.5` still goes to `8`. A cell that comes from the API with more than two decimals is rounded, and marks the month as unsaved, the first time it is left; the mock data has none.
+  - **Browser.** Not checked yet. To try: `1.005` becomes `1.01` when leaving the cell and with Enter; the arrow ↓ stays at 0; a "-" in front of a 5 is ignored; leaving a cell without changing it and then changing the month shows no warning; and pressing **Save** (or the Excel button) straight after typing `1.005`, without leaving the cell first, sends `1.01`.
+  - Checks: `npm run lint`, `npm run test:run` and `npm run build` pass.
 - `code-reviewer` is told to follow what each new control and option does (`chore/code-reviewer-trace-controls`, [#16](https://github.com/antonio06/time-tracker/issues/16); no app code changes).
   - **The change.** Check e ("Behavior errors") of `.claude/agents/code-reviewer.md` has a new point: for every control or option that the changes add or modify, including the empty or default ones, follow the code from its handler to where it ends, through every guard and helper, note which values the handler ignores or rejects, and decide it from the code, not from what the README says.
   - **Baseline.** Before editing the agent, two runs with the previous prompt, asked only to "review the branch", on temporary changes with planted problems (never committed, deleted afterwards):

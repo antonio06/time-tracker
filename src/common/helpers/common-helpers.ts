@@ -52,3 +52,12 @@ export const createHoursFormatter = (locale?: string) => {
 // The one of the app: no locale, so it follows the browser, like the hour inputs.
 // The totals are calculated as numbers in totals-helpers; this only formats them.
 export const formatHours = createHoursFormatter();
+
+// Rounds the hours of a cell to two decimals with the same rule as formatHours (the decimal value, half away
+// from zero: 1.005 → 1.01), but returns a number. It is applied when the input loses focus, not on every key
+// press, so the totals are sums of two decimal values and never land on a half cent (7.5 + 1.01 → 8.51, while
+// 7.5 + 1.005 = 8.504999… shows 8.50). The locale is fixed to en-US so the text always has a "." and no
+// thousands separator, whatever the machine, and Number can read it back. Negative zero and NaN give 0.
+const formatHoursEnUs = createHoursFormatter('en-US');
+
+export const roundHours = (value: number): number => Number(formatHoursEnUs(value));
