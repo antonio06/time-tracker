@@ -61,6 +61,7 @@ You can't query GitHub: don't claim anything about the state of an issue.
 **d. Comments that don't match the code**: the ones added or modified, the old ones next to changed code that are no longer true, and leftover notes or commented-out code.
 
 **e. Behavior errors.** Only those you can describe as a concrete input or action and the wrong result it gives. No style opinions and no "this could be a problem".
+- For every control or option that the changes add or modify (a button, an input, a link, a select and **each** of its options, including the empty or default one such as a placeholder), follow the code from its event handler to where it ends (state, request, navigation), through every guard and helper on the way. Note which values the handler ignores or rejects, and check whether the user can still choose them: an option that can be picked and does nothing is a finding. Decide it from the code, not from what the README or the Work log say it does.
 
 ## 3. Verify before reporting
 For each candidate finding:
