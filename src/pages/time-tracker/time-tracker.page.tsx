@@ -9,7 +9,7 @@ import * as api from './api';
 import { getMonthName, createLatestRequestTracker } from '@/common/helpers';
 import { mapToVm, createEmptyTrack, mapToModel } from './time-tracker.mapper';
 import { exportTimesheetToExcel } from './time-tracker.excel';
-import { updateTaskHoursByDay, getPeriodChangeWarning, getSheetStatusMessage, type SheetStatus } from './time-tracker.business';
+import { updateTaskHoursByDay, isValidHours, getPeriodChangeWarning, getSheetStatusMessage, type SheetStatus } from './time-tracker.business';
 import { getDaysInMonth } from '@/common/helpers';
 import { useTimeContext, useUserContext, useUnsavedChangesContext } from '@/common/context';
 import { switchRoutes } from '@/core/router';
@@ -76,7 +76,9 @@ export const TimeTrackerPage: React.FC = () => {
 
   // The unavailable controls can still be focused and clicked, so every action checks isEditable
   const handledInputValueNumberChange = (taskId: number, dateId: number, newValue: number) => {
-    if (!isEditable) {
+    // An invalid value (a negative one) is ignored, not changed to 0: the controlled input goes back to its
+    // previous value, so a "-" typed in front of a 5 doesn't lose the 5, and nothing is marked as unsaved
+    if (!isEditable || !isValidHours(newValue)) {
       return;
     }
 

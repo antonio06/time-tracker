@@ -1,6 +1,6 @@
 import * as vm from '@/common/model';
 import { getTaskHoursByDay, getTaskTotal } from '@/common/helpers';
-import { getDaysOfMonth, getPeriodChangeWarning, getSheetStatusMessage, updateTaskHoursByDay } from './time-tracker.business';
+import { getDaysOfMonth, getPeriodChangeWarning, getSheetStatusMessage, isValidHours, updateTaskHoursByDay } from './time-tracker.business';
 
 const DAYS_IN_MONTH = 30; // November 2026
 
@@ -113,6 +113,41 @@ describe('time tracker business spec', () => {
 
       // Assert
       expect(result).toEqual([]);
+    });
+  });
+
+  describe('isValidHours', () => {
+    it('Should accept zero, whole hours and hours with decimals', () => {
+      // Arrange
+      const values = [0, 8, 7.5, 0.25, 1.005];
+
+      // Act
+      const result = values.map((value) => isValidHours(value));
+
+      // Assert
+      expect(result).toEqual([true, true, true, true, true]);
+    });
+
+    it('Should reject negative hours', () => {
+      // Arrange
+      const values = [-1, -0.5, -0.001];
+
+      // Act
+      const result = values.map((value) => isValidHours(value));
+
+      // Assert
+      expect(result).toEqual([false, false, false]);
+    });
+
+    it('Should reject a value that is not a finite number', () => {
+      // Arrange
+      const values = [NaN, Infinity, -Infinity];
+
+      // Act
+      const result = values.map((value) => isValidHours(value));
+
+      // Assert
+      expect(result).toEqual([false, false, false]);
     });
   });
 

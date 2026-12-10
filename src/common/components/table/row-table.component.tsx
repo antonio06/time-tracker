@@ -1,6 +1,6 @@
 import React from 'react';
 import * as vm from '@/common/model';
-import { getTaskHoursByDay, getTaskTotal, getLongDayLabel, isWeekend, formatHours } from '@/common/helpers';
+import { getTaskHoursByDay, getTaskTotal, getLongDayLabel, isWeekend, formatHours, roundHours } from '@/common/helpers';
 import trashIcon from '@/assets/trash.svg';
 import classes from './row-table.module.css';
 
@@ -18,6 +18,17 @@ interface Props {
 export const RowTable: React.FC<Props> = ({ track, days, onInputValueNumberChange, onInputValueStringChange, onDeleteTask, isReadOnly }) => {
   const handleDeleteTask = (taskId: number) => {
     onDeleteTask(taskId);
+  }
+
+  // The hours are rounded to two decimals when the input loses focus or Enter is pressed, not on every key
+  // press, or 1.005 couldn't be typed. It reads the state, not the input, and only changes it if the rounding
+  // changes something, so leaving a cell that was not edited doesn't mark the month as unsaved
+  const commitHours = (dateId: number) => {
+    const hours = getTaskHoursByDay(track, dateId);
+    const roundedHours = roundHours(hours);
+    if (roundedHours !== hours) {
+      onInputValueNumberChange(track.id, dateId, roundedHours);
+    }
   }
 
   const taskName = track.task.trim() || 'untitled task';
@@ -47,7 +58,14 @@ export const RowTable: React.FC<Props> = ({ track, days, onInputValueNumberChang
               aria-label={`Hours for ${taskName} on ${getLongDayLabel(date)}`}
               value={getTaskHoursByDay(track, dateId)}
               onChange={(e) => onInputValueNumberChange(track.id, dateId, Number(e.target.value))}
+              onBlur={() => commitHours(dateId)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  commitHours(dateId);
+                }
+              }}
               type="number"
+              min={0}
               readOnly={isReadOnly}
               disabled={isWeekend(date)}
             />
