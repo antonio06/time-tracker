@@ -389,11 +389,15 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
 - [ ] Element selectors in CSS Modules style the whole app ([#21](https://github.com/antonio06/time-tracker/issues/21))
 - [ ] Hour inputs have no step, so the arrow ↑ on 7.5 jumps to 8 ([#25](https://github.com/antonio06/time-tracker/issues/25))
-- [ ] Upgrade Hono in server-mock to fix known vulnerabilities ([#27](https://github.com/antonio06/time-tracker/issues/27))
 
 ## Work log
 
 ### 2026-12-10
+- Upgraded Hono in `server-mock` to fix its known vulnerabilities (`fix/hono-vulnerabilities`, [#27](https://github.com/antonio06/time-tracker/issues/27)): `hono` 4.12.24 → 4.13.24 and `@hono/node-server` 2.0.4 → 2.1.11. `npm audit` goes from 2 vulnerable packages to none. No code changes, and Hono stays on major 4.
+  - **The one that mattered.** The ReDoS in the CORS middleware ([GHSA-8j4g-w8fx-2239](https://github.com/advisories/GHSA-8j4g-w8fx-2239)): a preflight with 16,000 spaces in `Access-Control-Request-Headers` took 301 ms before and 0.5 ms after.
+  - **Behavior.** A throwaway script ran `index.ts` in memory with both versions, replacing `serve` so no port was opened. The only difference in the responses is that the preflight now lists `QUERY` in `Access-Control-Allow-Methods`. That script does not exercise `@hono/node-server`.
+  - **Browser.** Antonio checked it with the mock restarted on the branch (`hono` 4.13.24): the login works, with a `204` preflight; the timesheet loads (`GET` `200`); **Save** gets its preflight and a `200` from the `PUT`; and the yearly summary shows the saved change (`1859,70` and `7,13`).
+  - Checks: `npm run typecheck:api-server`, `npm run lint`, `npm run test:run` (19 files and 154 tests, as before) and `npm run build` pass.
 - `server-mock` is now type-checked (`chore/typecheck-server-mock`, [#11](https://github.com/antonio06/time-tracker/issues/11)). Before, `tsc -b` only reached the files that its specs import, and `tsx` runs it without checking types.
   - **The change.** `server-mock/tsconfig.json` (strict), a `typecheck` script there and `typecheck:api-server` in the root. CI also installs the dependencies of `server-mock`, caches both lockfiles and runs the script after the build, in the same job, so the required check keeps its name. `typescript` 6.0.3 and `@types/node` 24.19.2, the versions of the root, are new dev dependencies of `server-mock` (approved by Antonio). The verify step of the `new-page` skill runs the script too.
   - **Config.** `moduleResolution: bundler`, because the mock has extensionless imports, which `tsx` accepts. `skipLibCheck` is needed: without it the WebSocket types of Hono fail, as they expect the ones of the DOM. The specs are excluded: they use the globals of Vitest, which `server-mock` does not have, and `tsconfig.test.json` already checks them.
