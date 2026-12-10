@@ -16,12 +16,14 @@ La documentación completa (estructura, modelo de datos, endpoints, contextos) e
 - Simulación opcional en el mock, apagada por defecto, con variables de entorno en la terminal que lo arranca (`server-mock/src/simulation.ts`): `MOCK_MAX_DELAY_MS` (cada petición a `/api/*` espera de 0 a ese valor en ms) y `MOCK_FAIL_RATE` (0–1, probabilidad de que `GET /api/dashboard` falle con un 500 y `{ error }` en JSON). Sirven para reproducir respuestas desordenadas. En PowerShell: `$env:MOCK_MAX_DELAY_MS = "3000"; npm run dev:all`, y `Remove-Item Env:MOCK_MAX_DELAY_MS` al terminar.
 - `npm run test:run`: tests una sola vez. **No uses `npm run test`**, que se queda en modo watch. Úsalo en vez de `npx vitest run`: en Windows, con la letra de unidad en minúscula (`d:`), Vitest falla con «Cannot read properties of undefined (reading 'config')», y el script la normaliza a mayúscula.
 - `npm run lint`: ESLint
-- `npm run build`: `tsc -b` + build de Vite. Es el typecheck real del proyecto.
+- `npm run build`: `tsc -b` + build de Vite. Es el typecheck real del frontend.
+- `npm run typecheck:api-server`: typecheck de `server-mock/` (`server-mock/tsconfig.json`), que `npm run build` no cubre. Necesita las dependencias de `server-mock/` instaladas.
 
 ## Antes de dar una tarea por terminada
 1. `npm run lint` sin errores
 2. `npm run test:run` en verde
 3. `npm run build` sin errores
+4. Si has cambiado algo en `server-mock/`, `npm run typecheck:api-server` sin errores
 Si cambias lógica de `*.business.ts`, `*.excel.ts`, `*.mapper.ts`, `*.validations.ts` o `common/helpers`, añade o actualiza su `*.spec.ts`.
 
 ## Arquitectura (respétala)
