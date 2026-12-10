@@ -48,5 +48,6 @@ Run and fix until all pass:
 1. `npm run lint`
 2. `npm run test:run` (not `npx vitest run`, which fails on Windows with a lowercase drive letter)
 3. `npm run build`
+4. `npm run typecheck:api-server`, if you changed `server-mock/` (`npm run build` does not type-check all of it)
 
 Finally, document the new route and endpoints in the README (Routing, Mock API and Testing tables, plus a Work log line), and summarize the created files to the user.

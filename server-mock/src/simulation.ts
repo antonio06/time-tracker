@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import type { MiddlewareHandler } from 'hono';
 
 // Optional simulation of a slow or failing API, to reproduce race conditions in the

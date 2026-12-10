@@ -125,6 +125,7 @@ To check that old responses are ignored: with the delay on, focus the month sele
 | `npm run test` | Run unit tests with Vitest (watch mode) |
 | `npm run test:run` | Run unit tests once (e.g. for CI). Wraps `vitest run` and normalizes the drive letter of the cwd to uppercase, because on Windows a lowercase one (`d:\`) makes Vitest fail |
 | `npm run start:api-server` | Start the mock API server (`server-mock/`) |
+| `npm run typecheck:api-server` | Type-check the mock API with `server-mock/tsconfig.json`. It needs the dependencies of `server-mock` installed |
 
 ## Development workflow
 
@@ -135,7 +136,7 @@ Nothing is committed straight to `main`. Every change goes through a branch and 
 3. **Green CI**: the `Lint, test and build` check must pass.
 4. **Merge**, and then update the local `main` with `git switch main && git pull`.
 
-CI is defined in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml). On every pull request to `main` and every push to `main` it runs `npm ci`, `npm run lint`, `npm run test:run` and `npm run build` on Linux, with the Node version of `.nvmrc` and the npm cache. A new push to a pull request cancels its previous run; runs on `main` are never canceled. It only installs the root dependencies: `server-mock` is linted and its specs run, but only the files that those specs import are type-checked.
+CI is defined in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml). On every pull request to `main` and every push to `main` it runs `npm ci` (at the root and in `server-mock`), `npm run lint`, `npm run test:run`, `npm run build` and `npm run typecheck:api-server` on Linux, with the Node version of `.nvmrc` and the npm cache. A new push to a pull request cancels its previous run; runs on `main` are never canceled.
 
 The workflow only reports the result. Blocking the merge is a repository setting: a ruleset on `main` that requires a pull request and the `Lint, test and build` check.
 
@@ -143,14 +144,15 @@ The workflow only reports the result. Blocking the merge is a repository setting
 
 ```
 ├── server-mock/                  # Mock API (Hono, in-memory data)
-│   └── src/
-│       ├── index.ts              # Endpoints
-│       ├── mock-data.ts          # Initial data (user1)
-│       ├── api-model.ts
-│       ├── mappers.ts
-│       ├── routes.ts
-│       ├── validations.ts        # Checks of the request bodies
-│       └── simulation.ts         # Optional random delay and failures (off by default)
+│   ├── src/
+│   │   ├── index.ts              # Endpoints
+│   │   ├── mock-data.ts          # Initial data (user1)
+│   │   ├── api-model.ts
+│   │   ├── mappers.ts
+│   │   ├── routes.ts
+│   │   ├── validations.ts        # Checks of the request bodies
+│   │   └── simulation.ts         # Optional random delay and failures (off by default)
+│   └── tsconfig.json             # Type-check of the mock, without its specs
 └── src/
     ├── common/
     │   ├── api/                  # API models shared across pages (each page re-exports them)
@@ -383,13 +385,20 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] Get the selectable years from the server (GET /api/years) ([#7](https://github.com/antonio06/time-tracker/issues/7))
 - [ ] Block Spain's national holidays like weekends ([#8](https://github.com/antonio06/time-tracker/issues/8))
 - [ ] Alerts hide after 3 seconds with no way to pause or close them (WCAG 2.2.1) ([#9](https://github.com/antonio06/time-tracker/issues/9))
-- [ ] Type-check server-mock ([#11](https://github.com/antonio06/time-tracker/issues/11))
 - [ ] Add end-to-end tests with Playwright ([#12](https://github.com/antonio06/time-tracker/issues/12))
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
 - [ ] Element selectors in CSS Modules style the whole app ([#21](https://github.com/antonio06/time-tracker/issues/21))
 - [ ] Hour inputs have no step, so the arrow ↑ on 7.5 jumps to 8 ([#25](https://github.com/antonio06/time-tracker/issues/25))
+- [ ] Upgrade Hono in server-mock to fix known vulnerabilities ([#27](https://github.com/antonio06/time-tracker/issues/27))
 
 ## Work log
+
+### 2026-12-10
+- `server-mock` is now type-checked (`chore/typecheck-server-mock`, [#11](https://github.com/antonio06/time-tracker/issues/11)). Before, `tsc -b` only reached the files that its specs import, and `tsx` runs it without checking types.
+  - **The change.** `server-mock/tsconfig.json` (strict), a `typecheck` script there and `typecheck:api-server` in the root. CI also installs the dependencies of `server-mock`, caches both lockfiles and runs the script after the build, in the same job, so the required check keeps its name. `typescript` 6.0.3 and `@types/node` 24.19.2, the versions of the root, are new dev dependencies of `server-mock` (approved by Antonio). The verify step of the `new-page` skill runs the script too.
+  - **Config.** `moduleResolution: bundler`, because the mock has extensionless imports, which `tsx` accepts. `skipLibCheck` is needed: without it the WebSocket types of Hono fail, as they expect the ones of the DOM. The specs are excluded: they use the globals of Vitest, which `server-mock` does not have, and `tsconfig.test.json` already checks them.
+  - There were no type errors to fix. The `/// <reference types="node" />` of `simulation.ts` is gone, as the tsconfig covers it.
+  - Checks: `npm run typecheck:api-server` passes, covers the 7 files of `server-mock/src` that are not specs and fails with a type error planted in `index.ts` (removed afterwards). It also passes in a clean copy of `server-mock`, without the root dependencies. `npm run lint`, `npm run test:run` (19 files and 154 tests, as before) and `npm run build` pass. The workflow has not run yet: it will on the pull request.
 
 ### 2026-12-09
 - The hour inputs no longer keep negative numbers or more than two decimals (`fix/hour-input-validation`, [#14](https://github.com/antonio06/time-tracker/issues/14)). Before, `7.5 + 1.005 = 8.504999…` showed `8.50` in the day total, and the arrow ↓ went below 0.
