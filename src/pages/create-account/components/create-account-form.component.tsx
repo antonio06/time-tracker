@@ -10,7 +10,7 @@ interface Props {
 
 export const CreateAccountForm: React.FC<Props> = ({ userCredentials, onCreateAccount, onUserChange }) => {
 	return (
-		<form onSubmit={onCreateAccount}>
+		<form className={classes.form} onSubmit={onCreateAccount}>
 			<input
 				name="username"
 				className={classes.user}

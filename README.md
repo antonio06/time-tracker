@@ -387,12 +387,18 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] Alerts hide after 3 seconds with no way to pause or close them (WCAG 2.2.1) ([#9](https://github.com/antonio06/time-tracker/issues/9))
 - [ ] Add end-to-end tests with Playwright ([#12](https://github.com/antonio06/time-tracker/issues/12))
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
-- [ ] Element selectors in CSS Modules style the whole app ([#21](https://github.com/antonio06/time-tracker/issues/21))
 - [ ] Chrome shows an invalid value tooltip on hours that are not multiples of 0.25 ([#30](https://github.com/antonio06/time-tracker/issues/30))
 
 ## Work log
 
 ### 2026-12-11
+- Element selectors in CSS Modules no longer style the whole app (`refactor/scope-css-module-selectors`, [#21](https://github.com/antonio06/time-tracker/issues/21)). CSS Modules only scope class names, so the `input`, `img`, `tr` and `form` rules of three modules applied everywhere.
+  - **Global.** The base look of the inputs (no border, padding, full width, centered text) moved to `index.css`, as the table, the login and create account use it.
+  - **Scoped.** `input:disabled` and the spin buttons to the table cells, `tr` to `.table`, `img` to `.deleteButton`, and each `form` to a `.form` class of its module. The header icons now set their own 16px, which they got from the table.
+  - **Rule.** `CLAUDE.md` now says that every selector of a `*.module.css` starts with one of its classes.
+  - No new tests, as it is CSS and one `className`. In the built CSS, the only element rules without a class are the ones of `index.css`.
+  - **Browser.** Antonio checked it in Chrome, comparing screenshots from before and after: the login, create account, the time tracker (header, trash icons, the lines under the rows, including the table header and the total row, weekends and totals) and the yearly summary look the same. Tab shows the focus outline on the login fields, and the hour cells show no arrows.
+  - Checks: `npm run lint`, `npm run test:run` (19 files and 154 tests, as before) and `npm run build` pass.
 - The arrows of the hour inputs move by a quarter of an hour (`fix/hour-input-step`, [#25](https://github.com/antonio06/time-tracker/issues/25)). With no `step` the browser used 1, so ↑ on `7,5` went to `8` and ↓ to `7`.
   - **The change.** `step={0.25}` on the input of `row-table.component.tsx`. Antonio chose it over `0.5`, `0.01` and adding 0.25 to the exact value with a key handler.
   - **Limit.** A value that is not a multiple of 0.25, like `7,3`, can still be typed and saved. The arrows snap it to the next multiple (↑ `7,5`, ↓ `7,25`). The browser treats it as invalid, and Chrome says so in a tooltip when the mouse is over the cell: with `1,2` it asks for a valid value and suggests `1` and `1,25`. It already happened before with any decimal (step 1); now only with values that are not multiples of 0.25. Recorded, not fixed ([#30](https://github.com/antonio06/time-tracker/issues/30)).

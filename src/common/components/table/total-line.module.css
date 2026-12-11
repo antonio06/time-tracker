@@ -12,8 +12,8 @@
 /* Same box as the disabled input it replaces, so the row looks the same */
 .dayTotal {
   display: inline-block;
-  width: 100%;          /* row-table.module.css: input { width: 100% } */
-  padding: 10px 0;      /* row-table.module.css: input { padding: 10px } and .cell input { padding-inline: 0 } */
+  width: 100%;          /* index.css: input { width: 100% } */
+  padding: 10px 0;      /* index.css: input { padding: 10px } and row-table.module.css: .cell input { padding-inline: 0 } */
   font-size: 13.333px;  /* browser default font size for inputs */
   line-height: normal;  /* inputs use line-height: normal, body uses 1 */
   color: #545454;       /* Chrome default text color for disabled inputs */
