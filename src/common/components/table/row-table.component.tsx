@@ -66,9 +66,13 @@ export const RowTable: React.FC<Props> = ({ track, days, onInputValueNumberChang
               }}
               type="number"
               min={0}
-              // A quarter of an hour per arrow press. Any value with two decimals is still accepted, but the browser treats
-              // the ones that are not multiples of 0.25 as invalid, and Chrome says so in a tooltip (issue #30)
+              // A quarter of an hour per arrow press
               step={0.25}
+              // For the browser, a value that is not a multiple of the step is invalid, but the app accepts any value with
+              // two decimals. The empty title hides the browser's tooltip about it, and aria-invalid keeps screen readers
+              // from announcing the cell as invalid
+              title=""
+              aria-invalid={false}
               readOnly={isReadOnly}
               disabled={isWeekend(date)}
             />
