@@ -66,6 +66,9 @@ export const RowTable: React.FC<Props> = ({ track, days, onInputValueNumberChang
               }}
               type="number"
               min={0}
+              // A quarter of an hour per arrow press. Any value with two decimals is still accepted, but the browser treats
+              // the ones that are not multiples of 0.25 as invalid, and Chrome says so in a tooltip (issue #30)
+              step={0.25}
               readOnly={isReadOnly}
               disabled={isWeekend(date)}
             />
