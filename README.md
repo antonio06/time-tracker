@@ -387,11 +387,16 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] Alerts hide after 3 seconds with no way to pause or close them (WCAG 2.2.1) ([#9](https://github.com/antonio06/time-tracker/issues/9))
 - [ ] Add end-to-end tests with Playwright ([#12](https://github.com/antonio06/time-tracker/issues/12))
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
-- [ ] Chrome shows an invalid value tooltip on hours that are not multiples of 0.25 ([#30](https://github.com/antonio06/time-tracker/issues/30))
 
 ## Work log
 
 ### 2026-12-11
+- Chrome no longer shows an invalid value tooltip on hours that are not multiples of 0.25 (`fix/hour-input-tooltip`, [#30](https://github.com/antonio06/time-tracker/issues/30)).
+  - **The change.** The hour input of `row-table.component.tsx` has `title=""`, as Chromium only shows its validation message on hover when there is no `title` attribute (checked in its source), and `aria-invalid={false}`, so that screen readers don't announce the cell as invalid. Antonio chose it over `step="any"` with a key handler for the arrows.
+  - **Limit.** For the browser the value is still invalid (`:invalid` matches), which nothing in the app uses.
+  - **Browser.** Antonio checked it in Chrome: there is no tooltip over the `1,2` of day 25, where ↓ gives `1` and ↑ gives `1,25`, and none over a `7,2` typed on day 23. Not checked with a screen reader (Narrator) or in other browsers.
+  - No new tests, as it is two attributes.
+  - Checks: `npm run lint`, `npm run test:run` (19 files and 154 tests, as before) and `npm run build` pass.
 - Element selectors in CSS Modules no longer style the whole app (`refactor/scope-css-module-selectors`, [#21](https://github.com/antonio06/time-tracker/issues/21)). CSS Modules only scope class names, so the `input`, `img`, `tr` and `form` rules of three modules applied everywhere.
   - **Global.** The base look of the inputs (no border, padding, full width, centered text) moved to `index.css`, as the table, the login and create account use it.
   - **Scoped.** `input:disabled` and the spin buttons to the table cells, `tr` to `.table`, `img` to `.deleteButton`, and each `form` to a `.form` class of its module. The header icons now set their own 16px, which they got from the table.
