@@ -46,7 +46,7 @@ Si cambias lógica de `*.business.ts`, `*.excel.ts`, `*.mapper.ts`, `*.validatio
 - Componentes: `React.FC<Props>` con `interface Props`, export nombrado (sin default, salvo `App`).
 - Archivos en kebab-case: `xxx.component.tsx`, `xxx.page.tsx`, `xxx.scene.tsx`, `xxx.module.css`; cada carpeta tiene un `index.ts` barrel.
 - Imports con el alias `@/` (apunta a `src/`), no rutas relativas largas.
-- Estilos: CSS Modules importados como `classes`. Nada de estilos inline ni librerías de CSS nuevas.
+- Estilos: CSS Modules importados como `classes`. Nada de estilos inline ni librerías de CSS nuevas. En un `*.module.css`, todo selector parte de una clase del módulo (`.cell input`, no `input`): CSS Modules solo aísla las clases, así que un selector de elemento se aplica a toda la app. Los estilos globales van en `src/index.css`.
 - Hooks con el prefijo `React.` (`React.useState`, `React.useEffect`).
 - Tests: Vitest con `describe`/`it('Should ...')` y comentarios `// Arrange // Act // Assert`. `describe`, `it`, `expect`, `vi`, `beforeEach`, `afterEach`… son globals (`test.globals: true` en `vite.config.ts`, `vitest/globals` en `tsconfig.test.json`, que solo incluye los `*.spec.ts`; `tsconfig.app.json` los excluye, así que en el código de la app no existen): no los importes de `'vitest'`.
 - Parámetros sin usar con prefijo `_` (regla de ESLint).

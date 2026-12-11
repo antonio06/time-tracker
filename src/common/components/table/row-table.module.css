@@ -1,25 +1,3 @@
-tr {
-  border-bottom: 1px solid #ccc;
-}
-
-input {
-  border-style: none;
-  padding: 10px;
-  width: 100%;
-  text-align: center;
-}
-
-input:disabled {
-  background-color: white;
-}
-
-input::-webkit-outer-spin-button,
-input::-webkit-inner-spin-button {
-  outline: none;
-  appearance: none;
-  margin: 0;
-}
-
 .cell {
   text-align: center;
   padding: 10px;
@@ -36,11 +14,6 @@ input::-webkit-inner-spin-button {
   font-weight: bold;
 }
 
-img {
-  width: 16px;
-  height: 16px;
-}
-
 .deleteButton {
   background: none;
   border: none;
@@ -48,9 +21,25 @@ img {
   padding: 0;
 }
 
+.deleteButton img {
+  width: 16px;
+  height: 16px;
+}
+
 /* With width: 100%, side padding makes the input stick out of its cell, and the next one covers its focus outline */
 .cell input {
   padding-inline: 0;
+}
+
+.cell input:disabled {
+  background-color: white;
+}
+
+.cell input::-webkit-outer-spin-button,
+.cell input::-webkit-inner-spin-button {
+  outline: none;
+  appearance: none;
+  margin: 0;
 }
 
 .cell input[readonly] {

@@ -16,6 +16,8 @@
 }
 
 .icon {
+	width: 16px;
+	height: 16px;
 	color: var(--color-text-on-color);
 	filter: invert(1) brightness(2);
 }
