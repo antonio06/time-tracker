@@ -10,7 +10,7 @@ A web application to track working hours per task across a monthly calendar, wit
 - 📅 **Monthly calendar view** with one column per day of the month
 - 🗓️ **Month and year selectors** to navigate between months and years
 - ✅ **Add, rename and delete tasks** directly in the table
-- ⏱️ **Edit worked hours per day** (weekends are disabled). Negative hours are not accepted, and the hours are rounded to two decimals when you leave the cell or press Enter
+- ⏱️ **Edit worked hours per day** (weekends are disabled). The arrow keys change them by a quarter of an hour. Negative hours are not accepted, and the hours are rounded to two decimals when you leave the cell or press Enter
 - ➕ **Per-task, per-day and grand totals**, recalculated as you type and shown with the decimal separator of the browser's language, like the hour inputs
 - 💾 **Save changes** to the backend. All edits (adding, renaming and deleting tasks, and changing hours) stay local until you press **Save**
 - ⚠️ **Unsaved changes protection**: you get a warning when you change month, open the yearly summary, log out or close the tab with unsaved changes
@@ -388,9 +388,17 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] Add end-to-end tests with Playwright ([#12](https://github.com/antonio06/time-tracker/issues/12))
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
 - [ ] Element selectors in CSS Modules style the whole app ([#21](https://github.com/antonio06/time-tracker/issues/21))
-- [ ] Hour inputs have no step, so the arrow ↑ on 7.5 jumps to 8 ([#25](https://github.com/antonio06/time-tracker/issues/25))
+- [ ] Chrome shows an invalid value tooltip on hours that are not multiples of 0.25 ([#30](https://github.com/antonio06/time-tracker/issues/30))
 
 ## Work log
+
+### 2026-12-11
+- The arrows of the hour inputs move by a quarter of an hour (`fix/hour-input-step`, [#25](https://github.com/antonio06/time-tracker/issues/25)). With no `step` the browser used 1, so ↑ on `7,5` went to `8` and ↓ to `7`.
+  - **The change.** `step={0.25}` on the input of `row-table.component.tsx`. Antonio chose it over `0.5`, `0.01` and adding 0.25 to the exact value with a key handler.
+  - **Limit.** A value that is not a multiple of 0.25, like `7,3`, can still be typed and saved. The arrows snap it to the next multiple (↑ `7,5`, ↓ `7,25`). The browser treats it as invalid, and Chrome says so in a tooltip when the mouse is over the cell: with `1,2` it asks for a valid value and suggests `1` and `1,25`. It already happened before with any decimal (step 1); now only with values that are not multiples of 0.25. Recorded, not fixed ([#30](https://github.com/antonio06/time-tracker/issues/30)).
+  - **Browser.** Antonio checked it in Chrome: ↑ on `7,5` gives `7,75`, and then ↓ twice gives `7,25`; from `1,2`, ↓ gives `1` and ↑ gives `1,25`; ↓ on `0` stays at `0`; `1,005` and Tab gives `1,01`. The totals update, and an arrow marks the month as unsaved, so changing it shows the warning. The tooltip above was seen there too.
+  - No new tests, as it is one attribute.
+  - Checks: `npm run lint`, `npm run test:run` (19 files and 154 tests, as before) and `npm run build` pass.
 
 ### 2026-12-10
 - Upgraded Hono in `server-mock` to fix its known vulnerabilities (`fix/hono-vulnerabilities`, [#27](https://github.com/antonio06/time-tracker/issues/27)): `hono` 4.12.24 → 4.13.24 and `@hono/node-server` 2.0.4 → 2.1.11. `npm audit` goes from 2 vulnerable packages to none. No code changes, and Hono stays on major 4.
