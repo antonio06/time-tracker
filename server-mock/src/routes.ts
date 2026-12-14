@@ -3,6 +3,7 @@ interface Route {
 	createAccount: string;
 	baseUrl: string;
 	summary: string;
+	years: string;
 }
 
 export const routes: Route = {
@@ -10,4 +11,5 @@ export const routes: Route = {
 	createAccount: "/api/create-account",
 	baseUrl: "/api/dashboard",
 	summary: "/api/summary",
+	years: "/api/years",
 };

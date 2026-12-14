@@ -1,5 +1,9 @@
 import * as server from './api-model';
 
+export const getYearsReal = async (_userId: number): Promise<number[]> => {
+  throw new Error('Not implemented');
+}
+
 export const getTrackerListReal = async (_monthId: number, _yearId: number, _userId: number): Promise<server.DashboardModel[]> => {
   throw new Error('Not implemented ' + JSON.stringify([]));
 }

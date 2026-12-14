@@ -1,6 +1,6 @@
 import * as vm from '@/common/model';
 import { getTaskHoursByDay, getTaskTotal } from '@/common/helpers';
-import { getDaysOfMonth, getPeriodChangeWarning, getSheetStatusMessage, isValidHours, updateTaskHoursByDay } from './time-tracker.business';
+import { getDaysOfMonth, getPeriodChangeWarning, getSelectableYears, getSheetStatusMessage, isValidHours, updateTaskHoursByDay } from './time-tracker.business';
 
 const DAYS_IN_MONTH = 30; // November 2026
 
@@ -13,6 +13,41 @@ const createTracker = (id: number, workedHours: Omit<vm.WorkedHoursVm, 'taskId'>
 });
 
 describe('time tracker business spec', () => {
+  describe('getSelectableYears', () => {
+    it('Should return only the year on screen without the years of the server', () => {
+      // Arrange
+      const serverYears: number[] = [];
+
+      // Act
+      const result = getSelectableYears(serverYears, 2026);
+
+      // Assert
+      expect(result).toEqual([2026]);
+    });
+
+    it('Should not repeat the year on screen when the server returns it', () => {
+      // Arrange
+      const serverYears = [2025, 2026];
+
+      // Act
+      const result = getSelectableYears(serverYears, 2025);
+
+      // Assert
+      expect(result).toEqual([2025, 2026]);
+    });
+
+    it('Should add the year on screen in order when the server does not return it', () => {
+      // Arrange
+      const serverYears = [2026, 2027];
+
+      // Act
+      const result = getSelectableYears(serverYears, 2025);
+
+      // Assert
+      expect(result).toEqual([2025, 2026, 2027]);
+    });
+  });
+
   describe('getSheetStatusMessage', () => {
     it('Should name the month in the message of every status', () => {
       // Arrange

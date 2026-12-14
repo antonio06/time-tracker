@@ -8,6 +8,7 @@ import { routes } from './routes';
 import { mapWorkerToUser } from './mappers';
 import { maxDelayMs, failRate, randomDelay, randomFailure, logSimulation } from './simulation';
 import { isDashboardOfPeriod } from './validations';
+import { getUserYears } from './years';
 
 let workerDataListCopy: model.Worker[] = [{ ...workerData }];
 
@@ -78,6 +79,19 @@ app.get(routes.summary, (context) => {
 
   const filteredData = workerDataListCopy.filter(user => user.id === userId).flatMap(user => user.dashboard.filter(task => task.yearId === yearId));
   return context.json(filteredData);
+});
+
+// The years the user can select in the time tracker
+app.get(routes.years, (context) => {
+  const userIdParam = context.req.query('userId');
+  const userId = Number(userIdParam);
+
+  if (!userIdParam || !Number.isInteger(userId)) {
+    return context.json({ error: 'userId is required' }, 400);
+  }
+
+  const dashboard = workerDataListCopy.filter(user => user.id === userId).flatMap(user => user.dashboard);
+  return context.json(getUserYears(dashboard, new Date().getFullYear()));
 });
 
 app.post(routes.createAccount, async (context) => {

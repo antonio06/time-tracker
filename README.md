@@ -8,7 +8,7 @@ A web application to track working hours per task across a monthly calendar, wit
 
 - 🔐 **Login and account creation** with protected routes
 - 📅 **Monthly calendar view** with one column per day of the month
-- 🗓️ **Month and year selectors** to navigate between months and years
+- 🗓️ **Month and year selectors** to navigate between months and years. The years come from the server: up to the current one, starting at the first one with tasks, and at the previous one at the latest
 - ✅ **Add, rename and delete tasks** directly in the table
 - ⏱️ **Edit worked hours per day** (weekends are disabled). The arrow keys change them by a quarter of an hour. Negative hours are not accepted, and the hours are rounded to two decimals when you leave the cell or press Enter
 - ➕ **Per-task, per-day and grand totals**, recalculated as you type and shown with the decimal separator of the browser's language, like the hour inputs
@@ -17,7 +17,7 @@ A web application to track working hours per task across a monthly calendar, wit
 - ⏳ **Loading and saving states**: editing, **Save** and the Excel export are only available once the selected month is loaded. A status line, announced to screen readers, says what is going on, with a **Retry** button if the load fails
 - 📊 **Export to Excel**: generates a formatted `.xlsx` file of the current month
 - 📈 **Yearly summary**: total hours worked in the year and average hours per working day (Monday to Friday). It shows a dash instead of the figures until the year is loaded, with a **Retry** button if the load fails
-- 🔔 **Alert notifications** for success and error feedback, announced to screen readers. They are shown at the top, below the header, outside the part of the page that scrolls. They stay until you close them or they are no longer true: nothing disappears on a timer
+- 🔔 **Alert notifications** for success and error feedback, announced to screen readers. They are shown at the top, below the header, outside the part of the page that scrolls. They stay until you close them or they are no longer true: nothing disappears on a timer. The one exception is the error of loading the selectable years, which some actions on the month close too (see [Saving model](#saving-model))
 - 🔌 **Mock / real API switch** via environment variable
 
 ## Tech stack
@@ -151,6 +151,7 @@ The workflow only reports the result. Blocking the merge is a repository setting
 │   │   ├── mappers.ts
 │   │   ├── routes.ts
 │   │   ├── validations.ts        # Checks of the request bodies
+│   │   ├── years.ts              # Years that can be selected
 │   │   └── simulation.ts         # Optional random delay and failures (off by default)
 │   └── tsconfig.json             # Type-check of the mock, without its specs
 └── src/
@@ -270,6 +271,7 @@ Because **Save** replaces the whole month, saving a table that is empty or belon
 - While saving, and until the reload that follows arrives, the month can be read but not edited, and the month and the year can't be changed.
 - Changing the month or the year closes whatever alert is on screen, as it is about the month being left. A blocked change keeps the month and shows why.
 - Alerts have no timer, so the page closes the ones that stop being true: **Save** closes the previous one when it starts, and any local change closes the success message of the save. The Excel export closes nothing, as an error of the save still matters after it.
+- The one exception is the error of loading the selectable years: a change of month, **Retry** and **Save** close it too, although the years are still missing and the selector only has the one on screen. It is an accepted limit. The years are asked for again when the page mounts again.
 
 Unavailable buttons use `aria-disabled` and the table inputs `readOnly`, not `disabled`, so they don't lose the focus. As a second line of defense, the server rejects a `PUT` with tasks of another month with a `400`.
 
@@ -304,6 +306,7 @@ The mock server (`server-mock/`) runs on `http://localhost:3001` with CORS enabl
 | `GET` | `/api/dashboard?userId=&monthId=&yearId=` | — | `DashboardModel[]` for that user and month |
 | `PUT` | `/api/dashboard?userId=&monthId=&yearId=` | `DashboardModel[]` | `true` / `false`. Replaces all tasks of that month (creates, updates and deletes). `400` with `{ error }`, without changing anything, if the body is not a list or a task has a `monthId` or `yearId` different from the query |
 | `GET` | `/api/summary?userId=&yearId=` | — | `DashboardModel[]` with every task of that user and year, used by the yearly summary. `400` if `userId` or `yearId` is missing or not an integer |
+| `GET` | `/api/years?userId=` | — | `number[]` with the years of the year selector, in ascending order and without gaps: from the first year with tasks (the previous year at the latest) to the current year of the server's clock. `400` if `userId` is missing or not an integer |
 
 Example `GET /api/dashboard?userId=1&monthId=11&yearId=2026`:
 
@@ -330,18 +333,19 @@ Unit tests cover the pure logic of the app:
 
 | Spec | Covers |
 |---|---|
-| `time-tracker.business.spec.ts` | Day labels for the Excel export header, editing the hours of a day (duplicated, missing and out-of-month days), the status message of the month, when the month or the year can't be changed and which hours are valid (no negative numbers) |
+| `time-tracker.business.spec.ts` | Day labels for the Excel export header, editing the hours of a day (duplicated, missing and out-of-month days), the status message of the month, when the month or the year can't be changed, which hours are valid (no negative numbers) and the options of the year selector (the years of the server plus the one on screen) |
 | `load-status.component.spec.ts` | The status message stays in a live region in every state, and **Retry** is only offered after a failed load (rendered to a string with `react-dom/server`) |
 | `time-tracker.excel.spec.ts` | Excel workbook content and styles, file name and file download |
-| `time-tracker.mapper.spec.ts` | API model ⇄ view model mapping |
+| `time-tracker.mapper.spec.ts` | API model ⇄ view model mapping, also of the years |
 | `yearly-summary.business.spec.ts` | Status message of the year, working days of a year, year total (tasks of other years, invalid months and days outside the month are left out) and average hours per working day |
 | `summary-list.component.spec.ts` | Without a summary, a dash hidden from screen readers instead of each figure; a year with no hours still shows zeros; busy only while loading (rendered to a string with `react-dom/server`) |
 | `yearly-summary.mapper.spec.ts` | API model → view model mapping of the tasks of the year |
 | `totals-helpers.spec.ts` | Totals per task, per day and per month, shared by the table and the Excel export |
-| `time-helpers.spec.ts` | Days of the month, day labels, weekend detection and the range of years (`getYearRange`) |
+| `time-helpers.spec.ts` | Days of the month, day labels and weekend detection |
 | `common-helpers.spec.ts` | Month names and hours formatting in `en-US` and `es-ES` (two decimals, half away from zero on the decimal value, no `-0.00`, no thousands separator), and that `formatHours` builds its formatter once, with the default locale of the runtime. `roundHours`: the same rounding rule as `formatHours` but returning a number, in any locale of the machine (no `-0`, no thousands separator) |
 | `request-helpers.spec.ts` | Latest-request tracker (`createLatestRequestTracker`): only the latest request counts, also when the responses arrive out of order, and invalidating the pending ones. `readJsonResponse`: an HTTP error becomes a rejection with the `error` of the body or the status |
 | `server-mock/src/validations.spec.ts` | The tasks of a `PUT` must belong to the month and the year of the query |
+| `server-mock/src/years.spec.ts` | Years that can be selected: without gaps, from the first one with tasks to the current one, always with the previous one |
 | `alert.business.spec.ts` | ARIA role of an alert: `status` for a success message, `alert` for an error or a warning |
 | `alert.component.spec.ts` | Both live regions of `Alert` stay mounted and empty without a message, and the message goes into the one of its type. The close button has an accessible name, sits outside the regions and is only offered with a message (rendered to a string with `react-dom/server`) |
 | `header.component.spec.ts` | The logout is a button with an accessible name and its icon is decorative (rendered to a string with `react-dom/server`) |
@@ -384,7 +388,6 @@ import { Header } from '@/common/components/header';
 The full description of each item is in its GitHub issue. This list only has one line per open issue.
 
 - [ ] A pending save can be overtaken or hang ([#6](https://github.com/antonio06/time-tracker/issues/6))
-- [ ] Get the selectable years from the server (GET /api/years) ([#7](https://github.com/antonio06/time-tracker/issues/7))
 - [ ] Block Spain's national holidays like weekends ([#8](https://github.com/antonio06/time-tracker/issues/8))
 - [ ] Add end-to-end tests with Playwright ([#12](https://github.com/antonio06/time-tracker/issues/12))
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
@@ -392,6 +395,18 @@ The full description of each item is in its GitHub issue. This list only has one
 ## Work log
 
 ### 2026-12-14
+- The years of the year selector come from the server (`feat/years-from-server`, [#7](https://github.com/antonio06/time-tracker/issues/7)). They were generated on the client from a hardcoded first year, 2025.
+  - **Decisions** (Antonio): every year up to the current one, without gaps, from the first one with tasks and at the previous one at the latest, so a new account can fill in the previous year. While they load, or if that fails, the selector only has the year on screen.
+  - **Server.** `GET /api/years?userId=` returns a `number[]` built by `getUserYears` (`server-mock/src/years.ts`) with the year of the server's clock. In mock mode the app's default year is fixed to 2026, so from 2027 on the list also has later years.
+  - **Client.** `getYears` in the page's `api/` (the real one is not implemented), `mapYearsToVm`, and `getSelectableYears`, which adds the year on screen to the ones of the server so the select always has the option of its value. The page asks for them when it mounts, with its own latest-request tracker, apart from the month: without them the month can still be edited. `years.ts` of the selector and `getYearRange` are gone.
+  - **Limits.** **Retry** reloads the month, not the years, and they are not asked for again after **Save**: they are when the page mounts again. There is a single alert, so a change of month, **Save** or **Retry** close the error of the years although they are still missing, and if the month and the years both fail, only the last message stays. After the review, Antonio accepted the closing of the error of the years: the comments of the page, "Features" and "Saving model" now record the exception.
+  - **Tests.** `server-mock/src/years.spec.ts` (3), 3 in `time-tracker.business.spec.ts` and 2 in `time-tracker.mapper.spec.ts`; the 3 of `getYearRange` are gone: 21 files and 162 tests (before, 20 and 157). The route was checked with a temporary spec, since deleted, that replaced `serve`, so no port was opened. The page has no component test.
+  - **Browser.** Antonio checked it in Chrome.
+    - `user1`: `GET /api/years?userId=1` returns `[2025,2026]`, the selector shows both years and each one loads its tasks.
+    - A new account gets `[2025,2026]` too, with an empty table.
+    - With `MOCK_MAX_DELAY_MS=3000`, while loading the selector only has 2026 and the status line says "Loading November 2026…"; then it has 2025 and 2026.
+    - With `/api/years` blocked in DevTools, coming back from the yearly summary: "Error loading years: TypeError: Failed to fetch" shows in the alert strip, and the month loads and can be edited.
+  - Checks: `npm run lint`, `npm run test:run`, `npm run build` and `npm run typecheck:api-server` pass.
 - Alerts can no longer be off screen (`fix/alert-position`, [#34](https://github.com/antonio06/time-tracker/issues/34)). They were at the end of each page, inside the part that scrolls, and their close button was the last thing in the Tab order.
   - **Decision** (Antonio): a strip of their own between the header and `main`. A sticky box above the table and a floating one at the bottom were ruled out, as both cover content, which can hide the focused field (WCAG 2.4.11).
   - **The change.** `AppLayout` wraps `main` in the new `AlertSlotProvider` (`common/components/alert`), which renders an empty element before it, and `Alert` renders into that element with a portal. Without the provider, as in its spec, it renders where it is. The move happens when the page mounts, so both live regions are in place before any message. The pages did not change.

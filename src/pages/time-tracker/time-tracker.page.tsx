@@ -7,9 +7,9 @@ import { LoadStatusLine } from '@/common/components/load-status';
 import * as vm from '@/common/model';
 import * as api from './api';
 import { getMonthName, createLatestRequestTracker } from '@/common/helpers';
-import { mapToVm, createEmptyTrack, mapToModel } from './time-tracker.mapper';
+import { mapToVm, createEmptyTrack, mapToModel, mapYearsToVm } from './time-tracker.mapper';
 import { exportTimesheetToExcel } from './time-tracker.excel';
-import { updateTaskHoursByDay, isValidHours, getPeriodChangeWarning, getSheetStatusMessage, type SheetStatus } from './time-tracker.business';
+import { updateTaskHoursByDay, isValidHours, getPeriodChangeWarning, getSelectableYears, getSheetStatusMessage, type SheetStatus } from './time-tracker.business';
 import { getDaysInMonth } from '@/common/helpers';
 import { useTimeContext, useUserContext, useUnsavedChangesContext } from '@/common/context';
 import { switchRoutes } from '@/core/router';
@@ -23,6 +23,10 @@ export const TimeTrackerPage: React.FC = () => {
   const { isDirty, setIsDirty } = useUnsavedChangesContext();
 
   const [requests] = React.useState(createLatestRequestTracker);
+
+  // Empty while they are loading or if that failed: the selector then only has the year on screen
+  const [serverYears, setServerYears] = React.useState<number[]>([]);
+  const [yearRequests] = React.useState(createLatestRequestTracker);
 
   const [status, setStatus] = React.useState<SheetStatus>('loading');
   const statusId = React.useId();
@@ -66,7 +70,8 @@ export const TimeTrackerPage: React.FC = () => {
   }, [month, year, user.id, hideAlert, requests]);
 
   const retryLoad = () => {
-    // The alert on screen is about the load that failed
+    // The alert on screen is about the load that failed. The exception is the error of the years, which
+    // is closed too although they are still missing (accepted limit)
     closeAlert();
     setStatus('loading');
     loadedTrackerList();
@@ -102,7 +107,8 @@ export const TimeTrackerPage: React.FC = () => {
       hideAlert(warning, false, true);
       return;
     }
-    // The alert on screen is about the month being left
+    // The alert on screen is about the month being left. The exception is the error of the years, which
+    // is closed here too (accepted limit)
     closeAlert();
     setMonth(newMonth);
   };
@@ -152,7 +158,8 @@ export const TimeTrackerPage: React.FC = () => {
       return;
     }
 
-    // Whatever is on screen is about before this save
+    // Whatever is on screen is about before this save. The exception is the error of the years, which is
+    // closed too although they are still missing (accepted limit)
     closeAlert();
     const dashboardModel = mapToModel(trackerList);
     setStatus('saving');
@@ -200,6 +207,21 @@ export const TimeTrackerPage: React.FC = () => {
     return () => requests.invalidate();
   }, [loadedTrackerList, requests]);
 
+  // Apart from the month: without the years, the month can still be edited
+  React.useEffect(() => {
+    const isLatestRequest = yearRequests.start();
+    api.getYears(user.id).then((result) => {
+      if (isLatestRequest()) {
+        setServerYears(mapYearsToVm(result));
+      }
+    }).catch((error) => {
+      if (isLatestRequest()) {
+        hideAlert(`Error loading years: ${error}`, false, true);
+      }
+    });
+    return () => yearRequests.invalidate();
+  }, [user.id, hideAlert, yearRequests]);
+
   return (
     <div className={classes.container}>
       <div className={classes.header}>
@@ -210,7 +232,7 @@ export const TimeTrackerPage: React.FC = () => {
         </div>
         <div className={classes.selectors}>
           <MonthSelector onMonthChange={handleMonthChange} />
-          <YearSelector onYearChange={handleYearChange} />
+          <YearSelector years={getSelectableYears(serverYears, year)} onYearChange={handleYearChange} />
         </div>
         <ActionsComponent onAddTask={addTask} onGenerateExcelFile={generateExcelFile} onSaveDashboard={saveDashboard} isDisabled={!isEditable} statusId={statusId} />
       </div>

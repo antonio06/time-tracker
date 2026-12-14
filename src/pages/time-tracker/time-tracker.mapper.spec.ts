@@ -1,8 +1,33 @@
 import * as model from './api/api-model';
 import * as vm from '@/common/model';
-import { mapToVm, createEmptyTrack } from './time-tracker.mapper';
+import { mapToVm, createEmptyTrack, mapYearsToVm } from './time-tracker.mapper';
 
 describe('time tracker mapper specs', () => {
+  describe('mapYearsToVm', () => {
+    it('Should return a copy of the years of the server', () => {
+      // Arrange
+      const years = [2025, 2026];
+
+      // Act
+      const result = mapYearsToVm(years);
+
+      // Assert
+      expect(result).toEqual([2025, 2026]);
+      expect(result).not.toBe(years);
+    });
+
+    it('Should return an empty array when the response is not a list', () => {
+      // Arrange
+      const years = null as unknown as number[];
+
+      // Act
+      const result = mapYearsToVm(years);
+
+      // Assert
+      expect(result).toEqual([]);
+    });
+  });
+
   describe('mapToVm', () => {
     it('Should return a empty array when feed a empty array', () => {
       // Arrange
