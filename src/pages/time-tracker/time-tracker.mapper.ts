@@ -11,6 +11,10 @@ export const mapToVm = (data: model.DashboardModel[]): vm.DashboardVm[] => {
   })) : [];
 }
 
+export const mapYearsToVm = (years: number[]): number[] => (
+  Array.isArray(years) ? [...years] : []
+);
+
 const mapWorkdHoursToVm = (workedHours: model.WorkedHoursModel[]): vm.WorkedHoursVm[] => {
   return workedHours.map(wh => ({
     value: wh.value,

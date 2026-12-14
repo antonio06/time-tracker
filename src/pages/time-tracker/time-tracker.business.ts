@@ -27,6 +27,13 @@ export const getPeriodChangeWarning = (status: SheetStatus, isDirty: boolean, fi
   return isDirty ? `You have unsaved changes. Please save before changing the ${field}.` : null;
 };
 
+// Options of the year selector: the years of the server plus the one on screen, in ascending order and
+// without repeats. While they are loading, or if that failed, there is only the one on screen, so the
+// select always has the option of its value
+export const getSelectableYears = (serverYears: number[], selectedYear: number): number[] => (
+  [...new Set([...serverYears, selectedYear])].sort((a, b) => a - b)
+);
+
 // Labels of the Excel header, e.g. ["1 Sun", "2 Mon", ...]. Empty when the month is not 1-12
 export const getDaysOfMonth = (month: number, year: number): string[] => (
   month >= 1 && month <= 12 ? getDaysInMonth(month, year).map(getShortDayLabel) : []
