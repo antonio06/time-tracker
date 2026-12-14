@@ -6,24 +6,17 @@ export const useHideMessage = () => {
   const [isVisible, setIsVisible] = React.useState<boolean>(false);
   const [alertId, setAlertId] = React.useState<number>(0);
 
-  const timeoutRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  // Clear the pending timer when the component using the hook unmounts
-  React.useEffect(() => {
-    return () => clearTimeout(timeoutRef.current);
-  }, []);
-
+  // There is no timer on purpose: a message stays until it is closed or replaced, so nobody
+  // runs out of time to read it (WCAG 2.2.1)
   const hideAlert = React.useCallback((message: string, isSuccess: boolean, isVisible: boolean) => {
     setMessage(message);
     setIsSuccess(isSuccess);
     setIsVisible(isVisible);
     // Marks this as a new alert even if nothing else changed, so Alert can announce it again
     setAlertId((previousId) => previousId + 1);
-
-    // Cancel the previous timer so it can't hide this new alert too early
-    clearTimeout(timeoutRef.current);
-    timeoutRef.current = setTimeout(() => setIsVisible(false), 3000);
   }, []);
 
-  return { message, isSuccess, isVisible, alertId, hideAlert };
+  const closeAlert = React.useCallback(() => setIsVisible(false), []);
+
+  return { message, isSuccess, isVisible, alertId, hideAlert, closeAlert };
 };

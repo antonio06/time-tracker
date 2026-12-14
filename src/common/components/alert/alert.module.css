@@ -1,10 +1,18 @@
-.message {
-  color: var(--color-text-on-color);
-  width: 30%;
+/* It takes the focus after closing a message, or on a click. It is not a control,
+   so there is nothing to outline */
+.container:focus {
+  outline: none;
+}
+
+/* The colored box, only while there is a message. Its width includes the padding of the
+   message, so it has a minimum for narrow windows, which never goes past the window */
+.box {
+  position: relative;
+  width: max(30%, 18rem);
+  max-width: calc(100% - 32px);
+  margin: 16px auto 0;
   border-radius: 5px;
-  padding: 8px;
-  text-align: center;
-  white-space: pre-wrap;
+  color: var(--color-text-on-color);
 }
 
 .success {
@@ -15,9 +23,29 @@
   background-color: var(--color-danger);
 }
 
-.errorContent {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  margin-top: 16px;
+/* The side padding keeps the text centered and clear of the close button */
+.message {
+  padding: 8px 36px;
+  text-align: center;
+  white-space: pre-wrap;
+  /* A long word, like the one of a URL in an error, wraps instead of leaving the box */
+  overflow-wrap: anywhere;
+}
+
+.closeButton {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.closeButton:focus-visible {
+  outline: 2px solid var(--color-text-on-color);
 }
