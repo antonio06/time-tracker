@@ -12,7 +12,7 @@ import classes from './create-account.module.css';
 
 export const CreateAccountPage: React.FC = () => {
 	const [userCredentials, setUserCredentials] = React.useState<vm.UserCredentials>(vm.createAccountInitialValues);
-	const { message, isSuccess, isVisible, alertId, hideAlert } = useHideMessage();
+	const { message, isSuccess, isVisible, alertId, hideAlert, closeAlert } = useHideMessage();
 	const navigate = useNavigate();
 	const { setUser } = useUserContext();
 
@@ -23,6 +23,8 @@ export const CreateAccountPage: React.FC = () => {
 			hideAlert(errors, false, true);
 		} else {
 			const userCredentialsMapped = mapUserToUserCredentials(userCredentials);
+			// The error of the previous attempt is not about this one
+			closeAlert();
 			createAccount(userCredentialsMapped)
 				.then((result) => {
 					setUser(mapUserModelToUserVm(result));
@@ -48,7 +50,7 @@ export const CreateAccountPage: React.FC = () => {
 				<h1>Create Account</h1>
 				<CreateAccountForm userCredentials={userCredentials} onCreateAccount={handleCreateAccount} onUserChange={handleUserChange} />
 			</div>
-			<Alert message={message} isSuccess={isSuccess} isVisible={isVisible} alertId={alertId} />
+			<Alert message={message} isSuccess={isSuccess} isVisible={isVisible} alertId={alertId} onClose={closeAlert} />
 		</>
 	);
 };

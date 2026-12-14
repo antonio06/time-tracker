@@ -17,7 +17,7 @@ import classes from './time-tracker.module.css';
 
 export const TimeTrackerPage: React.FC = () => {
   const [trackerList, setTrackerList] = React.useState<vm.DashboardVm[]>([]);
-  const { message, isSuccess, isVisible, alertId, hideAlert } = useHideMessage();
+  const { message, isSuccess, isVisible, alertId, hideAlert, closeAlert } = useHideMessage();
   const { month, year, setMonth, setYear } = useTimeContext();
   const { user } = useUserContext();
   const { isDirty, setIsDirty } = useUnsavedChangesContext();
@@ -65,13 +65,19 @@ export const TimeTrackerPage: React.FC = () => {
     });
   }, [month, year, user.id, hideAlert, requests]);
 
-  // The alert on screen is about the month or the load being left behind
-  const clearAlert = () => hideAlert('', false, false);
-
   const retryLoad = () => {
-    clearAlert();
+    // The alert on screen is about the load that failed
+    closeAlert();
     setStatus('loading');
     loadedTrackerList();
+  };
+
+  // Called on every local change. The success message is about the save, and stops being true here
+  const markAsDirty = () => {
+    if (isSuccess) {
+      closeAlert();
+    }
+    setIsDirty(true);
   };
 
   // The unavailable controls can still be focused and clicked, so every action checks isEditable
@@ -87,7 +93,7 @@ export const TimeTrackerPage: React.FC = () => {
     })
 
     setTrackerList([...updatedTrackerList]);
-    setIsDirty(true);
+    markAsDirty();
   }
 
   const handleMonthChange = (newMonth: number) => {
@@ -96,7 +102,8 @@ export const TimeTrackerPage: React.FC = () => {
       hideAlert(warning, false, true);
       return;
     }
-    clearAlert();
+    // The alert on screen is about the month being left
+    closeAlert();
     setMonth(newMonth);
   };
 
@@ -106,7 +113,7 @@ export const TimeTrackerPage: React.FC = () => {
       hideAlert(warning, false, true);
       return;
     }
-    clearAlert();
+    closeAlert();
     setYear(newYear);
   };
 
@@ -127,7 +134,7 @@ export const TimeTrackerPage: React.FC = () => {
     })
 
     setTrackerList([...updatedTrackerList]);
-    setIsDirty(true);
+    markAsDirty();
   }
 
   const addTask = () => {
@@ -137,7 +144,7 @@ export const TimeTrackerPage: React.FC = () => {
 
     const newTask = createEmptyTrack(getDaysInMonth(month, year).length, month, year);
     setTrackerList(prev => [...prev, newTask]);
-    setIsDirty(true);
+    markAsDirty();
   }
 
   const saveDashboard = () => {
@@ -145,6 +152,8 @@ export const TimeTrackerPage: React.FC = () => {
       return;
     }
 
+    // Whatever is on screen is about before this save
+    closeAlert();
     const dashboardModel = mapToModel(trackerList);
     setStatus('saving');
     api.saveDashboard(user.id, month, year, dashboardModel).then((isSaved) => {
@@ -170,7 +179,7 @@ export const TimeTrackerPage: React.FC = () => {
     }
 
     setTrackerList(prev => prev.filter(track => track.id !== taskId));
-    setIsDirty(true);
+    markAsDirty();
   }
 
   const generateExcelFile = async () => {
@@ -208,7 +217,7 @@ export const TimeTrackerPage: React.FC = () => {
       <LoadStatusLine id={statusId} status={status} message={getSheetStatusMessage(status, `${getMonthName(month)} ${year}`)} onRetry={retryLoad} />
       <TimeTable trackerList={trackerList} onInputValueNumberChange={handledInputValueNumberChange} onInputValueStringChange={handledInputValueStringChange} onDeleteTask={deleteTask} isReadOnly={!isEditable} isBusy={status === 'loading' || status === 'saving'} />
 
-      <Alert message={message} isSuccess={isSuccess} isVisible={isVisible} alertId={alertId} />
+      <Alert message={message} isSuccess={isSuccess} isVisible={isVisible} alertId={alertId} onClose={closeAlert} />
     </div>
   );
 };

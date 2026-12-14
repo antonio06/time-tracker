@@ -17,7 +17,7 @@ A web application to track working hours per task across a monthly calendar, wit
 - ⏳ **Loading and saving states**: editing, **Save** and the Excel export are only available once the selected month is loaded. A status line, announced to screen readers, says what is going on, with a **Retry** button if the load fails
 - 📊 **Export to Excel**: generates a formatted `.xlsx` file of the current month
 - 📈 **Yearly summary**: total hours worked in the year and average hours per working day (Monday to Friday). It shows a dash instead of the figures until the year is loaded, with a **Retry** button if the load fails
-- 🔔 **Alert notifications** for success and error feedback, announced to screen readers
+- 🔔 **Alert notifications** for success and error feedback, announced to screen readers. They stay until you close them or they are no longer true: nothing disappears on a timer
 - 🔌 **Mock / real API switch** via environment variable
 
 ## Tech stack
@@ -268,7 +268,8 @@ Because **Save** replaces the whole month, saving a table that is empty or belon
 - When the month, the year or the user changes, the table is cleared and the state goes back to `loading` while rendering, before anything is shown under the new title.
 - A failed load stays blocked, with a **Retry** button. The selectors, the link to the yearly summary and logout keep working. **Retry** hides the alert of the failed load.
 - While saving, and until the reload that follows arrives, the month can be read but not edited, and the month and the year can't be changed.
-- Changing the month or the year hides whatever alert is on screen, as it is about the month being left. A blocked change keeps the month and shows why.
+- Changing the month or the year closes whatever alert is on screen, as it is about the month being left. A blocked change keeps the month and shows why.
+- Alerts have no timer, so the page closes the ones that stop being true: **Save** closes the previous one when it starts, and any local change closes the success message of the save. The Excel export closes nothing, as an error of the save still matters after it.
 
 Unavailable buttons use `aria-disabled` and the table inputs `readOnly`, not `disabled`, so they don't lose the focus. As a second line of defense, the server rejects a `PUT` with tasks of another month with a `400`.
 
@@ -342,7 +343,7 @@ Unit tests cover the pure logic of the app:
 | `request-helpers.spec.ts` | Latest-request tracker (`createLatestRequestTracker`): only the latest request counts, also when the responses arrive out of order, and invalidating the pending ones. `readJsonResponse`: an HTTP error becomes a rejection with the `error` of the body or the status |
 | `server-mock/src/validations.spec.ts` | The tasks of a `PUT` must belong to the month and the year of the query |
 | `alert.business.spec.ts` | ARIA role of an alert: `status` for a success message, `alert` for an error or a warning |
-| `alert.component.spec.ts` | Both live regions of `Alert` stay mounted and empty without a message, and the message goes into the one of its type (rendered to a string with `react-dom/server`) |
+| `alert.component.spec.ts` | Both live regions of `Alert` stay mounted and empty without a message, and the message goes into the one of its type. The close button has an accessible name, sits outside the regions and is only offered with a message (rendered to a string with `react-dom/server`) |
 | `header.component.spec.ts` | The logout is a button with an accessible name and its icon is decorative (rendered to a string with `react-dom/server`) |
 | `login.validations.spec.ts` | Login form validation |
 | `login.mapper.spec.ts` | User API model → view model, and login credentials view model → API model |
@@ -384,11 +385,29 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] A pending save can be overtaken or hang ([#6](https://github.com/antonio06/time-tracker/issues/6))
 - [ ] Get the selectable years from the server (GET /api/years) ([#7](https://github.com/antonio06/time-tracker/issues/7))
 - [ ] Block Spain's national holidays like weekends ([#8](https://github.com/antonio06/time-tracker/issues/8))
-- [ ] Alerts hide after 3 seconds with no way to pause or close them (WCAG 2.2.1) ([#9](https://github.com/antonio06/time-tracker/issues/9))
 - [ ] Add end-to-end tests with Playwright ([#12](https://github.com/antonio06/time-tracker/issues/12))
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
+- [ ] Alerts can be off screen, below the timesheet ([#34](https://github.com/antonio06/time-tracker/issues/34))
 
 ## Work log
+
+### 2026-12-14
+- Alerts stay until they are closed (`fix/alert-timing`, [#9](https://github.com/antonio06/time-tracker/issues/9)). They hid after 3 seconds with no way to pause or close them (WCAG 2.2.1).
+  - **Decision** (Antonio): no timer at all. Pausing on hover and focus, or giving longer messages more time, would still leave a time limit.
+  - **Close button.** A "×" named "Close message", 24×24, outside the two live regions so it is not announced with the message. The regions are still always mounted and have no styles: the colored box is now the element that wraps them. On click, the focus moves to that box before the button disappears.
+  - **Stale messages.** As nothing hides on its own, the pages close what is no longer true. In the time tracker, **Save** closes the previous alert when it starts, and a local change (`markAsDirty`) closes the success message, not errors or warnings. The Excel export closes nothing: the review found that it also closed a failed save's error while the changes were still unsaved. Login and create account close the previous error when they send the request. The month and year changes and **Retry** already hid it.
+  - **Narrow windows.** The review found that the text got out of the colored box, as the 30% of the width now included its padding. The box is at least 18rem wide, without going past the window, and long words wrap.
+  - **Limits.** The alert is under the table, as before, so with many tasks it can be off the screen ([#34](https://github.com/antonio06/time-tracker/issues/34)). The error of a failed export stays after a later export works, until it is closed. In development, the yearly summary can keep the error of one of the two first loads that StrictMode sends over the figures of the other. `useHideMessage` and `hideAlert` keep their names, although nothing hides on a timer now.
+  - **Tests.** `alert.component.spec.ts` has 2 new tests: 19 files and 156 tests (before, 154). The click, the focus and the hook are not covered: they need a DOM.
+  - **Browser.** Antonio checked it in Chrome.
+    - The error of an empty login was still there after more than a minute. The "×" closes it with the mouse and with Tab + Enter, with the focus outline visible.
+    - The success message of **Save** stays, and any local change closes it: editing an hour, renaming a task, adding one or deleting one. A change of month with unsaved changes shows its warning, which stays until **Save** replaces it.
+    - With `MOCK_FAIL_RATE=1`, the load error stays; after restarting only the API without it, **Retry** loads the data and closes the alert.
+    - With the API stopped, **Save** fails, and **Generate excel** downloads the file without closing that error.
+    - At 320px wide, the login error stays inside its box.
+    - Not tried: the multi-line errors of create account at 320px, and Narrator.
+  - **Tab after closing.** Closing with the keyboard, the next Tab leaves the page for Chrome's tab search button. The focus is not lost, but the alert is the last thing on the page, so there is nothing after it. Added to [#34](https://github.com/antonio06/time-tracker/issues/34).
+  - Checks: `npm run lint`, `npm run test:run` and `npm run build` pass.
 
 ### 2026-12-11
 - Chrome no longer shows an invalid value tooltip on hours that are not multiples of 0.25 (`fix/hour-input-tooltip`, [#30](https://github.com/antonio06/time-tracker/issues/30)).

@@ -13,7 +13,7 @@ import classes from './login.module.css';
 export const LoginPage: React.FC = () => {
 	const [userCredentials, setUserCredentials] = React.useState<vm.UserCredentials>(vm.emptyUser);
 	const { setUser } = useUserContext();
-	const { message, isSuccess, isVisible, alertId, hideAlert } = useHideMessage();
+	const { message, isSuccess, isVisible, alertId, hideAlert, closeAlert } = useHideMessage();
 	const navigate = useNavigate();
 
 	const handleUserChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -28,6 +28,8 @@ export const LoginPage: React.FC = () => {
 			hideAlert(errors, false, true);
 		} else {
 			const modelCredentials = mapUserToUserCredentials(userCredentials);
+			// The error of the previous attempt is not about this one
+			closeAlert();
 
 			login(modelCredentials).then((apiUser) => {
 				if (apiUser) {
@@ -50,7 +52,7 @@ export const LoginPage: React.FC = () => {
 				<LoginForm user={userCredentials} onUserChange={handleUserChange} onSubmit={handleLogin} />
 				<Link to={switchRoutes.createAccount} className={classes.createAccountLink}>Create Account</Link>
 			</div>
-			<Alert message={message} isSuccess={isSuccess} isVisible={isVisible} alertId={alertId} />
+			<Alert message={message} isSuccess={isSuccess} isVisible={isVisible} alertId={alertId} onClose={closeAlert} />
 		</>
 	);
 };

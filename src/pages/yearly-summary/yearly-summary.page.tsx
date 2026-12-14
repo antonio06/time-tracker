@@ -15,7 +15,7 @@ export const YearlySummaryPage: React.FC = () => {
   // null until the year is loaded: there are no figures to show, not even zeros
   const [summary, setSummary] = React.useState<vm.YearlySummaryVm | null>(null);
   const [status, setStatus] = React.useState<LoadStatus>('loading');
-  const { message, isSuccess, isVisible, alertId, hideAlert } = useHideMessage();
+  const { message, isSuccess, isVisible, alertId, hideAlert, closeAlert } = useHideMessage();
   const { year } = useTimeContext();
   const { user } = useUserContext();
 
@@ -36,7 +36,7 @@ export const YearlySummaryPage: React.FC = () => {
 
   const retryLoad = () => {
     // The alert on screen is about the load that failed
-    hideAlert('', false, false);
+    closeAlert();
     setStatus('loading');
     loadSummary();
   };
@@ -49,7 +49,7 @@ export const YearlySummaryPage: React.FC = () => {
       <SummaryList summary={summary} isLoading={status === 'loading'} />
       <Link to={switchRoutes.timeTracker} className={classes.backLink}>Back to Monthly Timesheet</Link>
 
-      <Alert message={message} isSuccess={isSuccess} isVisible={isVisible} alertId={alertId} />
+      <Alert message={message} isSuccess={isSuccess} isVisible={isVisible} alertId={alertId} onClose={closeAlert} />
     </div>
   );
 };
