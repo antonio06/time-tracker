@@ -10,7 +10,7 @@
   position: relative;
   width: max(30%, 18rem);
   max-width: calc(100% - 32px);
-  margin: 16px auto 0;
+  margin: 8px auto;
   border-radius: 5px;
   color: var(--color-text-on-color);
 }
