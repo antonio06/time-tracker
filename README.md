@@ -17,7 +17,7 @@ A web application to track working hours per task across a monthly calendar, wit
 - ⏳ **Loading and saving states**: editing, **Save** and the Excel export are only available once the selected month is loaded. A status line, announced to screen readers, says what is going on, with a **Retry** button if the load fails
 - 📊 **Export to Excel**: generates a formatted `.xlsx` file of the current month
 - 📈 **Yearly summary**: total hours worked in the year and average hours per working day (Monday to Friday). It shows a dash instead of the figures until the year is loaded, with a **Retry** button if the load fails
-- 🔔 **Alert notifications** for success and error feedback, announced to screen readers. They stay until you close them or they are no longer true: nothing disappears on a timer
+- 🔔 **Alert notifications** for success and error feedback, announced to screen readers. They are shown at the top, below the header, outside the part of the page that scrolls. They stay until you close them or they are no longer true: nothing disappears on a timer
 - 🔌 **Mock / real API switch** via environment variable
 
 ## Tech stack
@@ -162,7 +162,7 @@ The workflow only reports the result. Blocking the merge is a repository setting
     │   └── model/                # Dashboard view models shared across pages
     ├── core/
     │   └── router/               # Routes, router and ProtectedRoute
-    ├── layouts/                  # AppLayout (header + content + footer)
+    ├── layouts/                  # AppLayout (header + alerts + content + footer)
     ├── pages/                    # One folder per page
     │   ├── login/
     │   ├── create-account/
@@ -345,6 +345,7 @@ Unit tests cover the pure logic of the app:
 | `alert.business.spec.ts` | ARIA role of an alert: `status` for a success message, `alert` for an error or a warning |
 | `alert.component.spec.ts` | Both live regions of `Alert` stay mounted and empty without a message, and the message goes into the one of its type. The close button has an accessible name, sits outside the regions and is only offered with a message (rendered to a string with `react-dom/server`) |
 | `header.component.spec.ts` | The logout is a button with an accessible name and its icon is decorative (rendered to a string with `react-dom/server`) |
+| `app-layout.spec.ts` | The slot of the alerts is before the content and outside `main`, which is what scrolls (rendered to a string with `react-dom/server`) |
 | `login.validations.spec.ts` | Login form validation |
 | `login.mapper.spec.ts` | User API model → view model, and login credentials view model → API model |
 | `create-account.validations.spec.ts` | Create account form validation |
@@ -387,11 +388,28 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] Block Spain's national holidays like weekends ([#8](https://github.com/antonio06/time-tracker/issues/8))
 - [ ] Add end-to-end tests with Playwright ([#12](https://github.com/antonio06/time-tracker/issues/12))
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
-- [ ] Alerts can be off screen, below the timesheet ([#34](https://github.com/antonio06/time-tracker/issues/34))
 
 ## Work log
 
 ### 2026-12-14
+- Alerts can no longer be off screen (`fix/alert-position`, [#34](https://github.com/antonio06/time-tracker/issues/34)). They were at the end of each page, inside the part that scrolls, and their close button was the last thing in the Tab order.
+  - **Decision** (Antonio): a strip of their own between the header and `main`. A sticky box above the table and a floating one at the bottom were ruled out, as both cover content, which can hide the focused field (WCAG 2.4.11).
+  - **The change.** `AppLayout` wraps `main` in the new `AlertSlotProvider` (`common/components/alert`), which renders an empty element before it, and `Alert` renders into that element with a portal. Without the provider, as in its spec, it renders where it is. The move happens when the page mounts, so both live regions are in place before any message. The pages did not change.
+  - **Tab order.** The close button now comes before the content, so after closing a message with the keyboard the next Tab goes into the page instead of leaving it.
+  - **Margin.** The box has 8px above and below (before, 16px above), so it does not touch the content.
+  - **Limits.** The content moves down about 50px while a message is shown, and back up when it closes: e.g. the success message closes with the first edit after saving. From **Save**, the close button is reached with Shift+Tab. In a very short window, the alert takes height from the content until it is closed.
+  - **Tests.** `app-layout.spec.ts` (1): 20 files and 157 tests (before, 19 and 156). The portal needs a DOM, so it is not covered.
+  - **Browser.** Antonio checked it in Chrome.
+    - Narrator reads the errors of an empty login, "Username is required, Password is required", also the second time **Login** is pressed.
+    - With many tasks and scrolled to the bottom, the success message of **Save** shows below the header.
+    - From **Save**, Shift+Tab to the "×", Enter and Tab: the focus goes to "Yearly summary".
+    - Editing an hour after saving closes the success message, and the jump of the table is not a bother.
+    - With `MOCK_FAIL_RATE=1`, the load error shows at the top; after restarting the API without it, **Retry** loads the data and closes the alert.
+    - At 320px wide, the errors of an empty login show at the top, inside their box.
+    - With the API stopped, the error of the yearly summary shows in the strip.
+    - On the login, the case of the issue: Shift+Tab from Username to the "×", Enter and Tab, and the focus goes back to Username instead of leaving the page.
+    - Not tried: the three errors of create account at 320px.
+  - Checks: `npm run lint`, `npm run test:run` and `npm run build` pass.
 - Alerts stay until they are closed (`fix/alert-timing`, [#9](https://github.com/antonio06/time-tracker/issues/9)). They hid after 3 seconds with no way to pause or close them (WCAG 2.2.1).
   - **Decision** (Antonio): no timer at all. Pausing on hover and focus, or giving longer messages more time, would still leave a time limit.
   - **Close button.** A "×" named "Close message", 24×24, outside the two live regions so it is not announced with the message. The regions are still always mounted and have no styles: the colored box is now the element that wraps them. On click, the focus moves to that box before the button disappears.

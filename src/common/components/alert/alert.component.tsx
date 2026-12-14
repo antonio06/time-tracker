@@ -1,4 +1,6 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
+import { useAlertSlot } from './alert-slot-context';
 import { getAlertRole } from './alert.business';
 import classes from './alert.module.css';
 
@@ -16,6 +18,7 @@ interface Props {
 // they take no space
 export const Alert: React.FC<Props> = ({ message, isSuccess, isVisible, alertId, onClose }) => {
   const containerRef = React.useRef<HTMLDivElement>(null);
+  const slot = useAlertSlot();
   const activeRole = isVisible ? getAlertRole(isSuccess) : null;
   const boxClass = isVisible ? `${classes.box} ${isSuccess ? classes.success : classes.error}` : '';
 
@@ -30,7 +33,7 @@ export const Alert: React.FC<Props> = ({ message, isSuccess, isVisible, alertId,
   const content = <p key={alertId} className={classes.message}>{message}</p>;
 
   // The button is outside the live regions, so it is not announced as part of the message
-  return (
+  const alert = (
     <div ref={containerRef} tabIndex={-1} className={`${classes.container} ${boxClass}`}>
       <div role="status">{activeRole === 'status' && content}</div>
       <div role="alert">{activeRole === 'alert' && content}</div>
@@ -39,4 +42,7 @@ export const Alert: React.FC<Props> = ({ message, isSuccess, isVisible, alertId,
       )}
     </div>
   );
+
+  // The move to the slot happens as soon as the page mounts, before there can be a message
+  return slot ? createPortal(alert, slot) : alert;
 };

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Header, Footer } from '@/common/components';
+import { AlertSlotProvider, Header, Footer } from '@/common/components';
 import classes from './app-layout.module.css';
 
 interface Props {
@@ -11,9 +11,12 @@ export const AppLayout: React.FC<Props> = ({ children, isLoggedIn }) => {
 	return (
 		<div className={classes.appLayout}>
 			{isLoggedIn && <Header />}
-			<main className={classes.content}>
-				{children}
-			</main>
+			{/* Outside main, which is what scrolls */}
+			<AlertSlotProvider>
+				<main className={classes.content}>
+					{children}
+				</main>
+			</AlertSlotProvider>
 			<Footer />
 		</div>
 	);
