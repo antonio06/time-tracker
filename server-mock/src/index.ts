@@ -6,7 +6,7 @@ import { workerData } from './mock-data';
 import * as model from './api-model';
 import { routes } from './routes';
 import { mapWorkerToUser } from './mappers';
-import { maxDelayMs, failRate, randomDelay, randomFailure, logSimulation } from './simulation';
+import { maxDelayMs, failRate, saveDelayMs, randomDelay, randomFailure, delaySave, logSimulation } from './simulation';
 import { isDashboardOfPeriod } from './validations';
 import { getUserYears } from './years';
 
@@ -24,6 +24,10 @@ if (maxDelayMs > 0) {
 }
 if (failRate > 0) {
   app.get(routes.baseUrl, randomFailure);
+}
+// Registered before the PUT handler, so the data only changes when the wait is over
+if (saveDelayMs > 0) {
+  app.put(routes.baseUrl, delaySave);
 }
 
 app.post(routes.login, async (context) => {

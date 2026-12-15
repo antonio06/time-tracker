@@ -9,7 +9,7 @@ import * as api from './api';
 import { getMonthName, createLatestRequestTracker } from '@/common/helpers';
 import { mapToVm, createEmptyTrack, mapToModel, mapYearsToVm } from './time-tracker.mapper';
 import { exportTimesheetToExcel } from './time-tracker.excel';
-import { updateTaskHoursByDay, isValidHours, getPeriodChangeWarning, getSelectableYears, getSheetStatusMessage, type SheetStatus } from './time-tracker.business';
+import { updateTaskHoursByDay, isValidHours, getPeriodChangeWarning, getLeaveWarning, getSaveErrorMessage, getSelectableYears, getSheetStatusMessage, type SheetStatus } from './time-tracker.business';
 import { getDaysInMonth } from '@/common/helpers';
 import { useTimeContext, useUserContext, useUnsavedChangesContext } from '@/common/context';
 import { switchRoutes } from '@/core/router';
@@ -20,7 +20,7 @@ export const TimeTrackerPage: React.FC = () => {
   const { message, isSuccess, isVisible, alertId, hideAlert, closeAlert } = useHideMessage();
   const { month, year, setMonth, setYear } = useTimeContext();
   const { user } = useUserContext();
-  const { isDirty, setIsDirty } = useUnsavedChangesContext();
+  const { isDirty, setIsDirty, setIsSaving } = useUnsavedChangesContext();
 
   const [requests] = React.useState(createLatestRequestTracker);
 
@@ -125,6 +125,13 @@ export const TimeTrackerPage: React.FC = () => {
 
   // The yearly summary only shows saved data, and leaving the page discards the local changes
   const handleYearlySummaryClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    // A pending save can't be left behind: the page that comes back could load the old month
+    const leaveWarning = getLeaveWarning(status);
+    if (leaveWarning) {
+      e.preventDefault();
+      hideAlert(leaveWarning, false, true);
+      return;
+    }
     if (isDirty && !window.confirm('You have unsaved changes. Do you want to leave anyway?')) {
       e.preventDefault();
     }
@@ -175,8 +182,10 @@ export const TimeTrackerPage: React.FC = () => {
         hideAlert('Failed to save dashboard', false, true);
       }
     }).catch((error) => {
+      // Also after a timeout, which doesn't say whether the server saved: the changes are still here
+      // (isDirty is untouched) and saving again is safe
       setStatus('ready');
-      hideAlert(`Error saving dashboard: ${error}`, false, true);
+      hideAlert(getSaveErrorMessage(error), false, true);
     });
   }
 
@@ -200,6 +209,12 @@ export const TimeTrackerPage: React.FC = () => {
       hideAlert(`Error generating Excel file: ${error}`, false, true);
     }
   };
+
+  // The header and the tab-closing warning also need to know that a save is in flight
+  const isSaving = status === 'saving';
+  React.useEffect(() => {
+    setIsSaving(isSaving);
+  }, [isSaving, setIsSaving]);
 
   React.useEffect(() => {
     loadedTrackerList();

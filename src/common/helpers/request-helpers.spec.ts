@@ -1,6 +1,43 @@
-import { createLatestRequestTracker, readJsonResponse } from './request-helpers';
+import { createLatestRequestTracker, isTimeoutError, readJsonResponse } from './request-helpers';
 
 describe('request helpers specs', () => {
+  describe('isTimeoutError', () => {
+    it('Should recognize the reason of an AbortSignal.timeout that fired', async () => {
+      // Arrange
+      const signal = AbortSignal.timeout(1);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      // Act
+      const result = isTimeoutError(signal.reason);
+
+      // Assert
+      expect(result).toBe(true);
+    });
+
+    it('Should not take an abort made on purpose for a timeout', () => {
+      // Arrange
+      const controller = new AbortController();
+      controller.abort();
+
+      // Act
+      const result = isTimeoutError(controller.signal.reason);
+
+      // Assert
+      expect(result).toBe(false);
+    });
+
+    it('Should not take a network error, an HTTP error or something that is not an error for a timeout', () => {
+      // Arrange
+      const others = [new TypeError('Failed to fetch'), new Error('Status 500'), 'TimeoutError', null, undefined];
+
+      // Act
+      const result = others.map(isTimeoutError);
+
+      // Assert
+      expect(result).toEqual([false, false, false, false, false]);
+    });
+  });
+
   describe('readJsonResponse', () => {
     it('Should return the parsed body of a successful response', async () => {
       // Arrange

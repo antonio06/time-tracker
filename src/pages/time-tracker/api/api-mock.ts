@@ -4,6 +4,11 @@ import { readJsonResponse } from '@/common/helpers';
 const baseUrl = `${import.meta.env.VITE_BASE_URL}/api/dashboard`;
 const yearsUrl = `${import.meta.env.VITE_BASE_URL}/api/years`;
 
+// A save that never answers would leave the page in "Saving…" until the browser gives up, and the page
+// can't be left meanwhile. The wait ends with a TimeoutError, which says nothing about whether the
+// server saved (see getSaveErrorMessage). The real API has to do the same
+const SAVE_TIMEOUT_MS = 15_000;
+
 export const getYearsMock = async (userId: number): Promise<number[]> => {
   const response = await fetch(`${yearsUrl}?userId=${userId}`);
 
@@ -23,6 +28,7 @@ export const saveDashboardMock = async (userId: number, monthId: number, yearId:
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(dashboard),
+    signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
   });
 
   return readJsonResponse<boolean>(response);
