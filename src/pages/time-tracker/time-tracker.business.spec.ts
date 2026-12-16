@@ -1,6 +1,6 @@
 import * as vm from '@/common/model';
 import { getTaskHoursByDay, getTaskTotal } from '@/common/helpers';
-import { getDaysOfMonth, getLeaveWarning, getPeriodChangeWarning, getSaveErrorMessage, getSelectableYears, getSheetStatusMessage, isValidHours, updateTaskHoursByDay } from './time-tracker.business';
+import { getDaysOfMonth, getLeaveWarning, getPeriodChangeWarning, getSaveErrorMessage, getSelectableYears, getSheetStatusMessage, isLeaveBlocked, isValidHours, updateTaskHoursByDay } from './time-tracker.business';
 
 const DAYS_IN_MONTH = 30; // November 2026
 
@@ -133,6 +133,41 @@ describe('time tracker business spec', () => {
 
       // Assert
       expect(result).toEqual([null, null, null]);
+    });
+  });
+
+  describe('isLeaveBlocked', () => {
+    it('Should block leaving while saving, also without unsaved changes', () => {
+      // Arrange
+      const hasUnsavedChanges = false;
+
+      // Act
+      const result = isLeaveBlocked('saving', hasUnsavedChanges);
+
+      // Assert
+      expect(result).toBe(true);
+    });
+
+    it('Should block leaving with unsaved changes, to ask before discarding them', () => {
+      // Arrange
+      const hasUnsavedChanges = true;
+
+      // Act
+      const result = isLeaveBlocked('ready', hasUnsavedChanges);
+
+      // Assert
+      expect(result).toBe(true);
+    });
+
+    it('Should not block leaving with nothing to lose', () => {
+      // Arrange
+      const statuses = ['ready', 'loading', 'error'] as const;
+
+      // Act
+      const result = statuses.map((status) => isLeaveBlocked(status, false));
+
+      // Assert
+      expect(result).toEqual([false, false, false]);
     });
   });
 

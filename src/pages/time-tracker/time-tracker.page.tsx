@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useBlocker, type BlockerFunction } from 'react-router-dom';
 import { TimeTable } from '@/common/components'
 import { ActionsComponent, MonthSelector, YearSelector } from './components';
 import { Alert, useHideMessage } from '@/common/components/alert';
@@ -9,7 +9,7 @@ import * as api from './api';
 import { getMonthName, createLatestRequestTracker } from '@/common/helpers';
 import { mapToVm, createEmptyTrack, mapToModel, mapYearsToVm } from './time-tracker.mapper';
 import { exportTimesheetToExcel } from './time-tracker.excel';
-import { updateTaskHoursByDay, isValidHours, getPeriodChangeWarning, getLeaveWarning, getSaveErrorMessage, getSelectableYears, getSheetStatusMessage, type SheetStatus } from './time-tracker.business';
+import { updateTaskHoursByDay, isValidHours, getPeriodChangeWarning, getLeaveWarning, isLeaveBlocked, getSaveErrorMessage, getSelectableYears, getSheetStatusMessage, type SheetStatus } from './time-tracker.business';
 import { getDaysInMonth } from '@/common/helpers';
 import { useTimeContext, useUserContext, useUnsavedChangesContext } from '@/common/context';
 import { switchRoutes } from '@/core/router';
@@ -20,7 +20,7 @@ export const TimeTrackerPage: React.FC = () => {
   const { message, isSuccess, isVisible, alertId, hideAlert, closeAlert } = useHideMessage();
   const { month, year, setMonth, setYear } = useTimeContext();
   const { user } = useUserContext();
-  const { isDirty, setIsDirty, setIsSaving } = useUnsavedChangesContext();
+  const { isDirty, setIsDirty, hasUnsavedChanges, setIsSaving } = useUnsavedChangesContext();
 
   const [requests] = React.useState(createLatestRequestTracker);
 
@@ -123,19 +123,37 @@ export const TimeTrackerPage: React.FC = () => {
     setYear(newYear);
   };
 
-  // The yearly summary only shows saved data, and leaving the page discards the local changes
-  const handleYearlySummaryClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+  // Every way to another route goes through here: the yearly summary link, the logout and the browser's
+  // Back and Forward. Closing the tab is not one of them: UnsavedChangesProvider handles it
+  const shouldBlockLeaving = React.useCallback<BlockerFunction>(
+    ({ currentLocation, nextLocation }) => (
+      currentLocation.pathname !== nextLocation.pathname && isLeaveBlocked(status, hasUnsavedChanges())
+    ),
+    [status, hasUnsavedChanges],
+  );
+  const blocker = useBlocker(shouldBlockLeaving);
+
+  React.useEffect(() => {
+    if (blocker.state !== 'blocked') {
+      return;
+    }
     // A pending save can't be left behind: the page that comes back could load the old month
     const leaveWarning = getLeaveWarning(status);
     if (leaveWarning) {
-      e.preventDefault();
+      blocker.reset();
       hideAlert(leaveWarning, false, true);
       return;
     }
-    if (isDirty && !window.confirm('You have unsaved changes. Do you want to leave anyway?')) {
-      e.preventDefault();
+    // The yearly summary only shows saved data, and leaving the page discards the local changes. There
+    // may be nothing left to lose, if the save ended after the block and before this effect
+    if (!hasUnsavedChanges() || window.confirm('You have unsaved changes. Do you want to leave anyway?')) {
+      // Delayed as in the prompt of React Router: after Back, proceeding at once can race with the
+      // history being restored
+      setTimeout(blocker.proceed, 0);
+    } else {
+      blocker.reset();
     }
-  };
+  }, [blocker, status, hasUnsavedChanges, hideAlert]);
 
   const handledInputValueStringChange = (taskId: number, newValue: string) => {
     if (!isEditable) {
@@ -243,7 +261,7 @@ export const TimeTrackerPage: React.FC = () => {
         <div>
           <h1 className={classes.title}>Monthly Timesheet</h1>
           <h2>{getMonthName(month)} {year}</h2>
-          <Link to={switchRoutes.yearlySummary} onClick={handleYearlySummaryClick} className={classes.yearlySummaryLink}>Yearly summary</Link>
+          <Link to={switchRoutes.yearlySummary} className={classes.yearlySummaryLink}>Yearly summary</Link>
         </div>
         <div className={classes.selectors}>
           <MonthSelector onMonthChange={handleMonthChange} />
