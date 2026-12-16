@@ -13,7 +13,7 @@ A web application to track working hours per task across a monthly calendar, wit
 - ⏱️ **Edit worked hours per day** (weekends are disabled). The arrow keys change them by a quarter of an hour. Negative hours are not accepted, and the hours are rounded to two decimals when you leave the cell or press Enter
 - ➕ **Per-task, per-day and grand totals**, recalculated as you type and shown with the decimal separator of the browser's language, like the hour inputs
 - 💾 **Save changes** to the backend. All edits (adding, renaming and deleting tasks, and changing hours) stay local until you press **Save**
-- ⚠️ **Unsaved changes protection**: you get a warning when you change month, open the yearly summary, log out or close the tab with unsaved changes
+- ⚠️ **Unsaved changes protection**: you get a warning when you change month, open the yearly summary, log out or close the tab with unsaved changes. While a save is in progress, the link to the yearly summary, logout and closing the tab are blocked or ask first (the browser's Back button is not covered, see [Saving model](#saving-model))
 - ⏳ **Loading and saving states**: editing, **Save** and the Excel export are only available once the selected month is loaded. A status line, announced to screen readers, says what is going on, with a **Retry** button if the load fails
 - 📊 **Export to Excel**: generates a formatted `.xlsx` file of the current month
 - 📈 **Yearly summary**: total hours worked in the year and average hours per working day (Monday to Friday). It shows a dash instead of the figures until the year is loaded, with a **Retry** button if the load fails
@@ -90,12 +90,13 @@ npm run dev
 
 ### 4. Simulate a slow or failing API (optional)
 
-The mock server can delay and fail its responses on purpose, to reproduce race conditions such as responses that arrive in a different order than the requests were sent. Both are **off by default** and are turned on with environment variables set in the terminal that starts the mock server (`npm run dev:all` and `npm run start:api-server` both pass them on):
+The mock server can delay and fail its responses on purpose, to reproduce race conditions such as responses that arrive in a different order than the requests were sent, or a save that is still pending. They are **off by default** and are turned on with environment variables set in the terminal that starts the mock server (`npm run dev:all` and `npm run start:api-server` both pass them on):
 
 | Variable | Values | Effect |
 |---|---|---|
 | `MOCK_MAX_DELAY_MS` | A number above 0, e.g. `3000` | Every request to `/api/*` waits a random time between 0 and this value before it is handled. The `OPTIONS` preflight is not delayed |
 | `MOCK_FAIL_RATE` | 0 to 1, e.g. `0.5` | Probability that `GET /api/dashboard` fails with a `500` and `{ "error": "Simulated failure" }`. It is applied after the delay, so the failure arrives late too |
+| `MOCK_SAVE_DELAY_MS` | A number above 0, e.g. `8000` | `PUT /api/dashboard` waits exactly this long before it is handled, and only that request. The data changes when the wait is over, so a `GET` sent meanwhile still gets the old month, which a random delay on every request can't reproduce. With a value above the timeout of the save (15 seconds), the server still saves after the page gave up waiting |
 
 A missing value, a value that is not a number or one that is 0 or less leaves it off, and a rate above 1 counts as 1. The mock prints a line at startup for each one that is on.
 
@@ -112,6 +113,11 @@ MOCK_MAX_DELAY_MS=3000 MOCK_FAIL_RATE=0.5 npm run dev:all
 ```
 
 To check that old responses are ignored: with the delay on, focus the month select and press ↓ and then ↑ quickly. After a few seconds the table must show the tasks of the month in the title, whatever order the responses arrive in. Then do the same with the failure on: an alert must only appear if the **latest** request fails. The data lives in memory, so restart the mock to reset it.
+
+To check the pending save, set `MOCK_SAVE_DELAY_MS`, change an hour and press **Save**:
+
+- With `8000`, the link to the yearly summary and logout do nothing until the save ends, and closing the tab asks for confirmation. When it ends, they work again and the month shows the saved value.
+- With `20000`, the page gives up after 15 seconds: the alert says that the changes may or may not have been saved, the table keeps what was typed and **Save** can be pressed again. The server does save, 5 seconds later.
 
 ## Available scripts
 
@@ -229,7 +235,7 @@ Global state uses the React Context API. Each context is split into two files: `
 |---|---|---|---|
 | `UserContext` | `useUserContext()` | `RouterComponent` (whole app) | Logged-in user `{ id, name }` |
 | `TimeContext` | `useTimeContext()` | `RouterComponent` (whole app) | Selected `month` (1–12) and `year`, shared by the time tracker and the yearly summary |
-| `UnsavedChangesContext` | `useUnsavedChangesContext()` | `TimeTrackerScene` | `isDirty` flag for unsaved changes |
+| `UnsavedChangesContext` | `useUnsavedChangesContext()` | `TimeTrackerScene` | `isDirty` flag for unsaved changes, and `isSaving` while a save is in flight |
 
 ```tsx
 import { useTimeContext, useUserContext } from '@/common/context';
@@ -249,9 +255,10 @@ UserProvider
         ├── TimeTrackerScene
         │   └── UnsavedChangesProvider
         │       └── AppLayout
-        │           ├── Header          ← asks for confirmation on logout if isDirty
+        │           ├── Header          ← asks for confirmation on logout if isDirty, and blocks it if isSaving
         │           └── TimeTrackerPage ← sets isDirty on any edit, resets it after a successful save,
-        │                                 and asks for confirmation before opening the yearly summary if isDirty
+        │                                 sets isSaving while saving, and asks for confirmation before opening
+        │                                 the yearly summary if isDirty (or blocks it while saving)
         └── YearlySummaryScene
             └── AppLayout
                 ├── Header
@@ -269,11 +276,18 @@ Because **Save** replaces the whole month, saving a table that is empty or belon
 - When the month, the year or the user changes, the table is cleared and the state goes back to `loading` while rendering, before anything is shown under the new title.
 - A failed load stays blocked, with a **Retry** button. The selectors, the link to the yearly summary and logout keep working. **Retry** hides the alert of the failed load.
 - While saving, and until the reload that follows arrives, the month can be read but not edited, and the month and the year can't be changed.
+- While saving, the page can't be left either: the link to the yearly summary stays on the page and shows a warning, logout does nothing (its button is `aria-disabled` and says so in its name), and closing the tab asks for confirmation, also when there were no unsaved changes. Otherwise the request would have no owner: coming back before it ends could load the old month as `ready`, and saving it again would undo the first save. The result of the save is then always shown to the user.
+- The `PUT` gives up after 15 seconds (`AbortSignal.timeout`), so the block can't last forever. A timeout does not say whether the server saved, so it is not treated as a plain failure: the month goes back to `ready`, the changes stay on screen and unsaved, and the alert says they may or may not have been saved. Pressing **Save** again is safe, as the `PUT` replaces the whole month.
 - Changing the month or the year closes whatever alert is on screen, as it is about the month being left. A blocked change keeps the month and shows why.
 - Alerts have no timer, so the page closes the ones that stop being true: **Save** closes the previous one when it starts, and any local change closes the success message of the save. The Excel export closes nothing, as an error of the save still matters after it.
 - The one exception is the error of loading the selectable years: a change of month, **Retry** and **Save** close it too, although the years are still missing and the selector only has the one on screen. It is an accepted limit. The years are asked for again when the page mounts again.
 
 Unavailable buttons use `aria-disabled` and the table inputs `readOnly`, not `disabled`, so they don't lose the focus. As a second line of defense, the server rejects a `PUT` with tasks of another month with a `400`.
+
+Two limits of the save are known:
+
+- **The browser's Back button** can still leave the page while saving: the app uses `BrowserRouter`, and `useBlocker` needs a data router. It was already the case for unsaved changes ([#38](https://github.com/antonio06/time-tracker/issues/38)).
+- **A save that timed out can still land late.** The server keeps processing it, so if the user changes something and saves again, the late `PUT` could overwrite the newer one. Closing that needs a version or timestamp of the month on the server ([#39](https://github.com/antonio06/time-tracker/issues/39)).
 
 ## Data model
 
@@ -333,7 +347,7 @@ Unit tests cover the pure logic of the app:
 
 | Spec | Covers |
 |---|---|
-| `time-tracker.business.spec.ts` | Day labels for the Excel export header, editing the hours of a day (duplicated, missing and out-of-month days), the status message of the month, when the month or the year can't be changed, which hours are valid (no negative numbers) and the options of the year selector (the years of the server plus the one on screen) |
+| `time-tracker.business.spec.ts` | Day labels for the Excel export header, editing the hours of a day (duplicated, missing and out-of-month days), the status message of the month, when the month or the year can't be changed, when the page can't be left (while saving), the alert of a save that failed or timed out, which hours are valid (no negative numbers) and the options of the year selector (the years of the server plus the one on screen) |
 | `load-status.component.spec.ts` | The status message stays in a live region in every state, and **Retry** is only offered after a failed load (rendered to a string with `react-dom/server`) |
 | `time-tracker.excel.spec.ts` | Excel workbook content and styles, file name and file download |
 | `time-tracker.mapper.spec.ts` | API model ⇄ view model mapping, also of the years |
@@ -343,12 +357,12 @@ Unit tests cover the pure logic of the app:
 | `totals-helpers.spec.ts` | Totals per task, per day and per month, shared by the table and the Excel export |
 | `time-helpers.spec.ts` | Days of the month, day labels and weekend detection |
 | `common-helpers.spec.ts` | Month names and hours formatting in `en-US` and `es-ES` (two decimals, half away from zero on the decimal value, no `-0.00`, no thousands separator), and that `formatHours` builds its formatter once, with the default locale of the runtime. `roundHours`: the same rounding rule as `formatHours` but returning a number, in any locale of the machine (no `-0`, no thousands separator) |
-| `request-helpers.spec.ts` | Latest-request tracker (`createLatestRequestTracker`): only the latest request counts, also when the responses arrive out of order, and invalidating the pending ones. `readJsonResponse`: an HTTP error becomes a rejection with the `error` of the body or the status |
+| `request-helpers.spec.ts` | Latest-request tracker (`createLatestRequestTracker`): only the latest request counts, also when the responses arrive out of order, and invalidating the pending ones. `readJsonResponse`: an HTTP error becomes a rejection with the `error` of the body or the status. `isTimeoutError`: true for the reason of an `AbortSignal.timeout` that fired, false for a manual abort, a network or HTTP error and anything that is not an error |
 | `server-mock/src/validations.spec.ts` | The tasks of a `PUT` must belong to the month and the year of the query |
 | `server-mock/src/years.spec.ts` | Years that can be selected: without gaps, from the first one with tasks to the current one, always with the previous one |
 | `alert.business.spec.ts` | ARIA role of an alert: `status` for a success message, `alert` for an error or a warning |
 | `alert.component.spec.ts` | Both live regions of `Alert` stay mounted and empty without a message, and the message goes into the one of its type. The close button has an accessible name, sits outside the regions and is only offered with a message (rendered to a string with `react-dom/server`) |
-| `header.component.spec.ts` | The logout is a button with an accessible name and its icon is decorative (rendered to a string with `react-dom/server`) |
+| `header.component.spec.ts` | The logout is a button with an accessible name and its icon is decorative. While saving it is `aria-disabled` and its name says why; otherwise it has no `aria-disabled` (rendered to a string with `react-dom/server`) |
 | `app-layout.spec.ts` | The slot of the alerts is before the content and outside `main`, which is what scrolls (rendered to a string with `react-dom/server`) |
 | `login.validations.spec.ts` | Login form validation |
 | `login.mapper.spec.ts` | User API model → view model, and login credentials view model → API model |
@@ -387,12 +401,28 @@ import { Header } from '@/common/components/header';
 
 The full description of each item is in its GitHub issue. This list only has one line per open issue.
 
-- [ ] A pending save can be overtaken or hang ([#6](https://github.com/antonio06/time-tracker/issues/6))
 - [ ] Block Spain's national holidays like weekends ([#8](https://github.com/antonio06/time-tracker/issues/8))
 - [ ] Add end-to-end tests with Playwright ([#12](https://github.com/antonio06/time-tracker/issues/12))
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
+- [ ] The browser's Back button can leave the time tracker while a save is in progress ([#38](https://github.com/antonio06/time-tracker/issues/38))
+- [ ] A save that timed out can still reach the server after a newer one ([#39](https://github.com/antonio06/time-tracker/issues/39))
 
 ## Work log
+
+### 2026-12-15
+- A pending save can no longer be overtaken or hang (`fix/pending-save`, [#6](https://github.com/antonio06/time-tracker/issues/6)). Leaving the page while saving and coming back before the `PUT` ended loaded the old month as `ready`, and saving it again undid the first save; and a `PUT` that never answered left the page in "Saving…".
+  - **Decisions** (Antonio): block leaving while saving, instead of keeping the pending save outside the page, which would also cover the Back button but would lose the error of a save that fails while the user is away. After a timeout, keep the changes and let the user save again, instead of reloading the month, which would delete unsaved edits if the server had not saved.
+  - **Step 1, to reproduce it.** `MOCK_SAVE_DELAY_MS` (`server-mock/src/simulation.ts`): `PUT /api/dashboard` waits exactly that long, and only it. `MOCK_MAX_DELAY_MS` is random on every request, so a slow `PUT` with a fast `GET` could not be reproduced. Antonio reproduced it with 8 seconds before the fix: **Save**, "Yearly summary" and back in under 8 s showed the old value (`0,5` instead of `5`) as editable, and a reload afterwards showed the saved `5`. The wiring was checked with a throwaway script that called a replica of the registration order in memory, so no port was opened: with 400 ms a `GET` during the `PUT` returned the old month, and with no variable, `abc` or `-5` there is no delay.
+  - **Leaving.** `UnsavedChangesContext` has `isSaving` and `setIsSaving`, and the page sets it from `status === 'saving'` in an effect, so `status` stays the single source of truth. While it is true: the link to the yearly summary calls `preventDefault` and shows `getLeaveWarning`, the logout of `Header` does nothing and the button is `aria-disabled` with the name "Log out (not available while saving)" (the reason is also in the live status line), and `UnsavedChangesProvider` asks before closing the tab also when there were no unsaved changes (`isDirty || isSaving`).
+  - **Timeout.** `saveDashboardMock` passes `AbortSignal.timeout(15_000)`. `isTimeoutError` (`common/helpers/request-helpers.ts`) tells the `TimeoutError` apart, and `getSaveErrorMessage` gives it its own alert: the changes may or may not have been saved, press **Save** again. The `catch` already left the month `ready` and `isDirty` untouched, so nothing typed is lost. It also bounds the block above, which could otherwise last as long as the server takes.
+  - **Limits.** The Back button still leaves during a save (`BrowserRouter` has no `useBlocker`, already the case for unsaved changes). A save that timed out still reaches the server, so it could land after a newer one; closing that needs a version of the month on the server. `api-real.ts` is still "Not implemented" and has to apply the same timeout. The logout button is not linked to the status line with `aria-describedby`, as the header does not know its id: its name carries the reason. The first two are in "Saving model" and in the Backlog ([#38](https://github.com/antonio06/time-tracker/issues/38) and [#39](https://github.com/antonio06/time-tracker/issues/39)).
+  - **Tests.** `getLeaveWarning` (2) and `getSaveErrorMessage` (2) in `time-tracker.business.spec.ts`, `isTimeoutError` (3, with a real `AbortSignal.timeout`) and 2 in `header.component.spec.ts` (rendered with a provider with `isSaving: true`): 21 files and 171 tests (before, 21 and 162). The click handlers, the `beforeunload` effect and the effect that syncs `isSaving` need a DOM and are not covered.
+  - **Browser.** Antonio checked it in Chrome.
+    - With `MOCK_SAVE_DELAY_MS=8000`: pressing **Save** twice quickly sends a single `PUT`. While saving, "Yearly summary" does not navigate and shows "Saving in progress…", logout is dimmed and does nothing, and Ctrl+W asks for confirmation. When the save ends, "Dashboard saved successfully" shows and the link and logout work again. Also with no changes: **Save** without editing anything and Ctrl+W during "Saving…" asks for confirmation too (Antonio cancelled it).
+    - With `MOCK_SAVE_DELAY_MS=20000`: after 15 s the `PUT` shows as canceled and the "may or may not have been saved" alert appears. The table stays editable with the change, **Save** is available and changing month warns about unsaved changes. Without saving again, reloading after 20 s showed the change: the server saved after the abort, as "Saving model" and [#39](https://github.com/antonio06/time-tracker/issues/39) assume.
+    - With no variables: **Save**, editing, changing month, the Excel export and logout work as before.
+    - Not tried: Narrator with the logout as "not available while saving".
+  - Checks: `npm run lint`, `npm run test:run`, `npm run build` and `npm run typecheck:api-server` pass.
 
 ### 2026-12-14
 - The years of the year selector come from the server (`feat/years-from-server`, [#7](https://github.com/antonio06/time-tracker/issues/7)). They were generated on the client from a hardcoded first year, 2025.

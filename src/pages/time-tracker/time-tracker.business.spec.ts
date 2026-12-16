@@ -1,6 +1,6 @@
 import * as vm from '@/common/model';
 import { getTaskHoursByDay, getTaskTotal } from '@/common/helpers';
-import { getDaysOfMonth, getPeriodChangeWarning, getSelectableYears, getSheetStatusMessage, isValidHours, updateTaskHoursByDay } from './time-tracker.business';
+import { getDaysOfMonth, getLeaveWarning, getPeriodChangeWarning, getSaveErrorMessage, getSelectableYears, getSheetStatusMessage, isValidHours, updateTaskHoursByDay } from './time-tracker.business';
 
 const DAYS_IN_MONTH = 30; // November 2026
 
@@ -109,6 +109,54 @@ describe('time tracker business spec', () => {
 
       // Assert
       expect(result).toBe('Saving in progress. Please wait before changing the month.');
+    });
+  });
+
+  describe('getLeaveWarning', () => {
+    it('Should block leaving the page while saving', () => {
+      // Arrange
+      const status = 'saving';
+
+      // Act
+      const result = getLeaveWarning(status);
+
+      // Assert
+      expect(result).toBe('Saving in progress. Please wait before leaving the page.');
+    });
+
+    it('Should allow leaving the page in any other status, also after a failed load', () => {
+      // Arrange
+      const statuses = ['ready', 'loading', 'error'] as const;
+
+      // Act
+      const result = statuses.map(getLeaveWarning);
+
+      // Assert
+      expect(result).toEqual([null, null, null]);
+    });
+  });
+
+  describe('getSaveErrorMessage', () => {
+    it('Should say that the changes may or may not have been saved after a timeout', () => {
+      // Arrange
+      const timeout = new DOMException('The operation timed out.', 'TimeoutError');
+
+      // Act
+      const result = getSaveErrorMessage(timeout);
+
+      // Assert
+      expect(result).toBe('The server did not answer in time. Your changes may or may not have been saved: press Save again to make sure.');
+    });
+
+    it('Should keep the message of any other error', () => {
+      // Arrange
+      const error = new Error('Every task must belong to month 12 of 2026');
+
+      // Act
+      const result = getSaveErrorMessage(error);
+
+      // Assert
+      expect(result).toBe('Error saving dashboard: Error: Every task must belong to month 12 of 2026');
     });
   });
 

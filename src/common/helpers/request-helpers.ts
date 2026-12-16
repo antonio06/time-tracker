@@ -15,6 +15,12 @@ export const readJsonResponse = async <T>(response: Response): Promise<T> => {
   return response.json();
 };
 
+// True when an AbortSignal.timeout() fired. Aborting only cuts the wait of the client: it does not
+// say whether the server handled the request, so the caller can't take it for a success or a failure
+export const isTimeoutError = (error: unknown): boolean => (
+  error instanceof DOMException && error.name === 'TimeoutError'
+);
+
 // Lets a page ignore the responses of old requests, whatever order they arrive in:
 // only the response of the latest started request is applied
 export const createLatestRequestTracker = (): LatestRequestTracker => {

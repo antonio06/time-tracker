@@ -1,11 +1,20 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
+import { UnsavedChangesContext } from '@/common/context';
 import { Header } from './header.component';
 
 // Rendered to a string, so no DOM or testing library is needed. The router is for useNavigate
 const renderHeader = () =>
   renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(Header)));
+
+const renderHeaderSaving = () => {
+  const unsavedChanges = { isDirty: true, setIsDirty: () => { }, isSaving: true, setIsSaving: () => { } };
+  return renderToStaticMarkup(
+    React.createElement(UnsavedChangesContext.Provider, { value: unsavedChanges },
+      React.createElement(MemoryRouter, null, React.createElement(Header))),
+  );
+};
 
 describe('Header', () => {
   it('Should offer the logout as a button with an accessible name', () => {
@@ -28,5 +37,27 @@ describe('Header', () => {
 
     // Assert
     expect(markup).toMatch(decorativeIcon);
+  });
+
+  it('Should not mark the logout as unavailable when nothing is being saved', () => {
+    // Arrange
+    const unavailable = /aria-disabled/;
+
+    // Act
+    const markup = renderHeader();
+
+    // Assert
+    expect(markup).not.toMatch(unavailable);
+  });
+
+  it('Should mark the logout as unavailable, and say why in its name, while saving', () => {
+    // Arrange
+    const unavailableButton = /<button type="button"[^>]*aria-label="Log out \(not available while saving\)"[^>]*aria-disabled="true"/;
+
+    // Act
+    const markup = renderHeaderSaving();
+
+    // Assert
+    expect(markup).toMatch(unavailableButton);
   });
 });

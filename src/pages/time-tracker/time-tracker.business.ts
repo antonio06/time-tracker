@@ -1,5 +1,5 @@
 import * as vm from '@/common/model';
-import { getDaysInMonth, getShortDayLabel } from '@/common/helpers';
+import { getDaysInMonth, getShortDayLabel, isTimeoutError } from '@/common/helpers';
 import type { LoadStatus } from '@/common/components/load-status';
 
 // State of the month on screen. Only 'ready' means that the tasks are the ones of the server for the
@@ -26,6 +26,21 @@ export const getPeriodChangeWarning = (status: SheetStatus, isDirty: boolean, fi
   }
   return isDirty ? `You have unsaved changes. Please save before changing the ${field}.` : null;
 };
+
+// Why the page can't be left right now, or null if it can. While saving, the request has no owner once
+// the page is gone: coming back would load the old month as ready, and saving it would undo the first save
+export const getLeaveWarning = (status: SheetStatus): string | null => (
+  status === 'saving' ? 'Saving in progress. Please wait before leaving the page.' : null
+);
+
+// Alert of a save that was rejected or never arrived. After a timeout the server may have saved, so
+// it is not a plain failure: the changes are still on screen, and saving again is safe because the
+// PUT replaces the whole month
+export const getSaveErrorMessage = (error: unknown): string => (
+  isTimeoutError(error)
+    ? 'The server did not answer in time. Your changes may or may not have been saved: press Save again to make sure.'
+    : `Error saving dashboard: ${error}`
+);
 
 // Options of the year selector: the years of the server plus the one on screen, in ascending order and
 // without repeats. While they are loading, or if that failed, there is only the one on screen, so the

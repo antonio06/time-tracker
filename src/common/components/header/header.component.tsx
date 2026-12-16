@@ -8,10 +8,14 @@ import { switchRoutes } from '@/core/router';
 
 export const Header: React.FC = () => {
 	const userContext = useUserContext();
-	const { isDirty, setIsDirty } = useUnsavedChangesContext();
+	const { isDirty, setIsDirty, isSaving } = useUnsavedChangesContext();
 
 	const navigate = useNavigate();
 	const logout = () => {
+		// A pending save can't be left behind. The page's status line says why ("Saving…")
+		if (isSaving) {
+			return;
+		}
 		if (isDirty && !window.confirm('You have unsaved changes. Do you want to log out anyway?')) {
 			return;
 		}
@@ -25,7 +29,8 @@ export const Header: React.FC = () => {
 				<img src={userIcon} alt="User Icon" className={classes.icon} />
 				<p>{userContext.user.name}</p>
 			</div>
-			<button type="button" className={classes.logoutButton} aria-label="Log out" onClick={logout}>
+			{/* aria-disabled, not disabled, so the button keeps the focus. The name gives the reason */}
+			<button type="button" className={classes.logoutButton} aria-label={isSaving ? 'Log out (not available while saving)' : 'Log out'} aria-disabled={isSaving || undefined} onClick={logout}>
 				<img src={logoutIcon} alt="" className={classes.icon} />
 			</button>
 		</div>
