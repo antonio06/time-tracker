@@ -13,7 +13,7 @@ A web application to track working hours per task across a monthly calendar, wit
 - ⏱️ **Edit worked hours per day** (weekends are disabled). The arrow keys change them by a quarter of an hour. Negative hours are not accepted, and the hours are rounded to two decimals when you leave the cell or press Enter
 - ➕ **Per-task, per-day and grand totals**, recalculated as you type and shown with the decimal separator of the browser's language, like the hour inputs
 - 💾 **Save changes** to the backend. All edits (adding, renaming and deleting tasks, and changing hours) stay local until you press **Save**
-- ⚠️ **Unsaved changes protection**: you get a warning when you change month, open the yearly summary, log out or close the tab with unsaved changes. While a save is in progress, the link to the yearly summary, logout and closing the tab are blocked or ask first (the browser's Back button is not covered, see [Saving model](#saving-model))
+- ⚠️ **Unsaved changes protection**: you get a warning when you change month, open the yearly summary, log out, use the browser's Back or Forward buttons or close the tab with unsaved changes. While a save is in progress, leaving the page is blocked, and closing the tab asks first
 - ⏳ **Loading and saving states**: editing, **Save** and the Excel export are only available once the selected month is loaded. A status line, announced to screen readers, says what is going on, with a **Retry** button if the load fails
 - 📊 **Export to Excel**: generates a formatted `.xlsx` file of the current month
 - 📈 **Yearly summary**: total hours worked in the year and average hours per working day (Monday to Friday). It shows a dash instead of the figures until the year is loaded, with a **Retry** button if the load fails
@@ -225,6 +225,8 @@ Protected routes are wrapped in `ProtectedRoute` (`src/core/router/protected-rou
 
 The header (user name and logout) is only shown on the time tracker and yearly summary scenes.
 
+The router is a data router (`createBrowserRouter` and `RouterProvider`), which `useBlocker` needs to stop the browser's Back and Forward buttons (see [Saving model](#saving-model)).
+
 > The user is kept in memory only, so **reloading the page logs you out**.
 
 ## State management
@@ -235,7 +237,7 @@ Global state uses the React Context API. Each context is split into two files: `
 |---|---|---|---|
 | `UserContext` | `useUserContext()` | `RouterComponent` (whole app) | Logged-in user `{ id, name }` |
 | `TimeContext` | `useTimeContext()` | `RouterComponent` (whole app) | Selected `month` (1–12) and `year`, shared by the time tracker and the yearly summary |
-| `UnsavedChangesContext` | `useUnsavedChangesContext()` | `TimeTrackerScene` | `isDirty` flag for unsaved changes, and `isSaving` while a save is in flight |
+| `UnsavedChangesContext` | `useUnsavedChangesContext()` | `TimeTrackerScene` | `isDirty` flag for unsaved changes (also as `hasUnsavedChanges()`, which reads it before the next render), and `isSaving` while a save is in flight |
 
 ```tsx
 import { useTimeContext, useUserContext } from '@/common/context';
@@ -257,8 +259,8 @@ UserProvider
         │       └── AppLayout
         │           ├── Header          ← asks for confirmation on logout if isDirty, and blocks it if isSaving
         │           └── TimeTrackerPage ← sets isDirty on any edit, resets it after a successful save,
-        │                                 sets isSaving while saving, and asks for confirmation before opening
-        │                                 the yearly summary if isDirty (or blocks it while saving)
+        │                                 sets isSaving while saving, and guards the way to other routes:
+        │                                 asks for confirmation if isDirty, and blocks it while saving
         └── YearlySummaryScene
             └── AppLayout
                 ├── Header
@@ -276,7 +278,8 @@ Because **Save** replaces the whole month, saving a table that is empty or belon
 - When the month, the year or the user changes, the table is cleared and the state goes back to `loading` while rendering, before anything is shown under the new title.
 - A failed load stays blocked, with a **Retry** button. The selectors, the link to the yearly summary and logout keep working. **Retry** hides the alert of the failed load.
 - While saving, and until the reload that follows arrives, the month can be read but not edited, and the month and the year can't be changed.
-- While saving, the page can't be left either: the link to the yearly summary stays on the page and shows a warning, logout does nothing (its button is `aria-disabled` and says so in its name), and closing the tab asks for confirmation, also when there were no unsaved changes. Otherwise the request would have no owner: coming back before it ends could load the old month as `ready`, and saving it again would undo the first save. The result of the save is then always shown to the user.
+- While saving, the page can't be left either: the link to the yearly summary and the browser's Back and Forward buttons stay on the page and show a warning, logout does nothing (its button is `aria-disabled` and says so in its name), and closing the tab asks for confirmation, also when there were no unsaved changes. Otherwise the request would have no owner: coming back before it ends could load the old month as `ready`, and saving it again would undo the first save. The result of the save is then always shown to the user.
+- Every navigation to another route goes through one `useBlocker` in the page, which refuses it while saving and asks first with unsaved changes. The logout clears the user before navigating, so the header decides on its own: it discards the changes and navigates in the same event, and the blocker reads that before any render (`hasUnsavedChanges`). Closing or reloading the tab is not a navigation of the router: `UnsavedChangesProvider` asks with `beforeunload`.
 - The `PUT` gives up after 15 seconds (`AbortSignal.timeout`), so the block can't last forever. A timeout does not say whether the server saved, so it is not treated as a plain failure: the month goes back to `ready`, the changes stay on screen and unsaved, and the alert says they may or may not have been saved. Pressing **Save** again is safe, as the `PUT` replaces the whole month.
 - Changing the month or the year closes whatever alert is on screen, as it is about the month being left. A blocked change keeps the month and shows why.
 - Alerts have no timer, so the page closes the ones that stop being true: **Save** closes the previous one when it starts, and any local change closes the success message of the save. The Excel export closes nothing, as an error of the save still matters after it.
@@ -284,9 +287,8 @@ Because **Save** replaces the whole month, saving a table that is empty or belon
 
 Unavailable buttons use `aria-disabled` and the table inputs `readOnly`, not `disabled`, so they don't lose the focus. As a second line of defense, the server rejects a `PUT` with tasks of another month with a `400`.
 
-Two limits of the save are known:
+One limit of the save is known:
 
-- **The browser's Back button** can still leave the page while saving: the app uses `BrowserRouter`, and `useBlocker` needs a data router. It was already the case for unsaved changes ([#38](https://github.com/antonio06/time-tracker/issues/38)).
 - **A save that timed out can still land late.** The server keeps processing it, so if the user changes something and saves again, the late `PUT` could overwrite the newer one. Closing that needs a version or timestamp of the month on the server ([#39](https://github.com/antonio06/time-tracker/issues/39)).
 
 ## Data model
@@ -347,7 +349,7 @@ Unit tests cover the pure logic of the app:
 
 | Spec | Covers |
 |---|---|
-| `time-tracker.business.spec.ts` | Day labels for the Excel export header, editing the hours of a day (duplicated, missing and out-of-month days), the status message of the month, when the month or the year can't be changed, when the page can't be left (while saving), the alert of a save that failed or timed out, which hours are valid (no negative numbers) and the options of the year selector (the years of the server plus the one on screen) |
+| `time-tracker.business.spec.ts` | Day labels for the Excel export header, editing the hours of a day (duplicated, missing and out-of-month days), the status message of the month, when the month or the year can't be changed, when the page can't be left (while saving), when leaving it is stopped (also with unsaved changes), the alert of a save that failed or timed out, which hours are valid (no negative numbers) and the options of the year selector (the years of the server plus the one on screen) |
 | `load-status.component.spec.ts` | The status message stays in a live region in every state, and **Retry** is only offered after a failed load (rendered to a string with `react-dom/server`) |
 | `time-tracker.excel.spec.ts` | Excel workbook content and styles, file name and file download |
 | `time-tracker.mapper.spec.ts` | API model ⇄ view model mapping, also of the years |
@@ -364,6 +366,7 @@ Unit tests cover the pure logic of the app:
 | `alert.component.spec.ts` | Both live regions of `Alert` stay mounted and empty without a message, and the message goes into the one of its type. The close button has an accessible name, sits outside the regions and is only offered with a message (rendered to a string with `react-dom/server`) |
 | `header.component.spec.ts` | The logout is a button with an accessible name and its icon is decorative. While saving it is `aria-disabled` and its name says why; otherwise it has no `aria-disabled` (rendered to a string with `react-dom/server`) |
 | `app-layout.spec.ts` | The slot of the alerts is before the content and outside `main`, which is what scrolls (rendered to a string with `react-dom/server`) |
+| `unsaved-changes-provider.spec.ts` | `hasUnsavedChanges` returns the new value before the next render, as the logout and the route blocker need (rendered to a string with `react-dom/server`) |
 | `login.validations.spec.ts` | Login form validation |
 | `login.mapper.spec.ts` | User API model → view model, and login credentials view model → API model |
 | `create-account.validations.spec.ts` | Create account form validation |
@@ -404,10 +407,27 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] Block Spain's national holidays like weekends ([#8](https://github.com/antonio06/time-tracker/issues/8))
 - [ ] Add end-to-end tests with Playwright ([#12](https://github.com/antonio06/time-tracker/issues/12))
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
-- [ ] The browser's Back button can leave the time tracker while a save is in progress ([#38](https://github.com/antonio06/time-tracker/issues/38))
 - [ ] A save that timed out can still reach the server after a newer one ([#39](https://github.com/antonio06/time-tracker/issues/39))
 
 ## Work log
+
+### 2026-12-16
+- The browser's Back and Forward buttons no longer leave the time tracker while saving (`fix/back-button-while-saving`, [#38](https://github.com/antonio06/time-tracker/issues/38)). With unsaved changes they ask for confirmation too.
+  - **Decision** (Antonio): move to a data router and block with `useBlocker`, for both cases. Ruled out: limiting it to the save, keeping the pending save outside the page (already ruled out in #6) and accepting the limit.
+  - **Router.** `RouterComponent` uses `createBrowserRouter` and `RouterProvider` instead of `BrowserRouter`. The routes and the scenes don't change. The router is created on the first render, not on import, as it needs `window` and the specs load that module through the `@/core/router` barrel.
+  - **One guard.** A single `useBlocker` in the page covers Back, Forward and the yearly summary link, whose click handler is gone. While saving it stays on the page and shows the warning; with unsaved changes it asks with `window.confirm`. `isLeaveBlocked` (`time-tracker.business.ts`) is the rule. Closing the tab is still handled by `beforeunload`.
+  - **Logout.** It clears the user before navigating, so the header still decides on its own. It discards the changes and navigates in the same event, before any render, so `UnsavedChangesContext` also keeps the flag in a ref (`hasUnsavedChanges`). Without it the blocker would refuse that navigation. There would be no second dialog, as the page unmounts before it can ask, but the login would only be reached through the redirect of `ProtectedRoute`, which relies on the order in which React renders (deduced from the code, not run).
+  - **Ctrl+click** on "Yearly summary" no longer asks: it opens a new tab and leaves this one as it was.
+  - **Tests.** `isLeaveBlocked` (3) and `unsaved-changes-provider.spec.ts` (3): 22 files and 177 tests (before, 21 and 171). The blocker needs a DOM and is not covered.
+  - **Browser.** Antonio checked it in Chrome, with `MOCK_SAVE_DELAY_MS=8000`.
+    - Back during the save stays on `/time-tracker` with "Saving in progress…", and when the save ends "Dashboard saved successfully" shows.
+    - With unsaved changes, Back, Forward, the "Yearly summary" link and logout ask for confirmation only once: **Cancel** stays on the page with the change and **OK** navigates (Back goes to the login if it was the previous page).
+    - With no changes, nothing asks.
+    - Ctrl+W with changes warns, and **Cancel** keeps the page.
+    - Router: the login with `user1` and creating an account (`user2`) work, and F5 on `/time-tracker` goes back to the login.
+    - Back and Forward: while the dialog is open the address bar shows the destination. After **Cancel** it goes back to `/time-tracker` with the change, and the next attempt asks again.
+    - Not checked: Firefox and Narrator.
+  - Checks: `npm run lint`, `npm run test:run` and `npm run build` pass.
 
 ### 2026-12-15
 - A pending save can no longer be overtaken or hang (`fix/pending-save`, [#6](https://github.com/antonio06/time-tracker/issues/6)). Leaving the page while saving and coming back before the `PUT` ended loaded the old month as `ready`, and saving it again undid the first save; and a `PUT` that never answered left the page in "Saving…".

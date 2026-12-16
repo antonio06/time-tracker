@@ -9,7 +9,7 @@ const renderHeader = () =>
   renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(Header)));
 
 const renderHeaderSaving = () => {
-  const unsavedChanges = { isDirty: true, setIsDirty: () => { }, isSaving: true, setIsSaving: () => { } };
+  const unsavedChanges = { isDirty: true, setIsDirty: () => { }, hasUnsavedChanges: () => true, isSaving: true, setIsSaving: () => { } };
   return renderToStaticMarkup(
     React.createElement(UnsavedChangesContext.Provider, { value: unsavedChanges },
       React.createElement(MemoryRouter, null, React.createElement(Header))),

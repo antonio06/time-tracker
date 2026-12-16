@@ -19,6 +19,8 @@ export const Header: React.FC = () => {
 		if (isDirty && !window.confirm('You have unsaved changes. Do you want to log out anyway?')) {
 			return;
 		}
+		// Read at once by the route blocker of the page. If it still saw unsaved changes, it would refuse the
+		// navigation below, and the login would only be reached through the redirect of ProtectedRoute
 		setIsDirty(false);
 		userContext.setUser({ id: 0, name: '' });
 		navigate(switchRoutes.root);

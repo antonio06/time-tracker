@@ -33,6 +33,12 @@ export const getLeaveWarning = (status: SheetStatus): string | null => (
   status === 'saving' ? 'Saving in progress. Please wait before leaving the page.' : null
 );
 
+// Whether going to another page has to be stopped: to refuse it while saving, or to ask first
+// when there are unsaved changes
+export const isLeaveBlocked = (status: SheetStatus, hasUnsavedChanges: boolean): boolean => (
+  getLeaveWarning(status) !== null || hasUnsavedChanges
+);
+
 // Alert of a save that was rejected or never arrived. After a timeout the server may have saved, so
 // it is not a plain failure: the changes are still on screen, and saving again is safe because the
 // PUT replaces the whole month
