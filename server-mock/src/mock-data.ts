@@ -1815,3 +1815,7 @@ export const workerData: model.Worker = {
   password: 'test',
   dashboard: dashboardData,
 }
+
+// The data of the server at startup and after a reset. Always a deep copy, so nothing done to it
+// can reach workerData and the next call starts from the original data again
+export const getInitialWorkers = (): model.Worker[] => [structuredClone(workerData)];

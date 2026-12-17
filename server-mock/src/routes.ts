@@ -4,6 +4,7 @@ interface Route {
 	baseUrl: string;
 	summary: string;
 	years: string;
+	reset: string;
 }
 
 export const routes: Route = {
@@ -12,4 +13,5 @@ export const routes: Route = {
 	baseUrl: "/api/dashboard",
 	summary: "/api/summary",
 	years: "/api/years",
+	reset: "/api/test/reset",
 };

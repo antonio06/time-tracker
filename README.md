@@ -30,6 +30,7 @@ A web application to track working hours per task across a monthly calendar, wit
 | [Vite](https://vite.dev/) | 8 | Build tool and dev server |
 | [ExcelJS](https://github.com/exceljs/exceljs) | 4 | Excel file generation |
 | [Vitest](https://vitest.dev/) | 5 | Unit testing |
+| [Playwright](https://playwright.dev/) | 1 | End-to-end testing, with [axe-core](https://github.com/dequelabs/axe-core) for the accessibility checks |
 | [ESLint](https://eslint.org/) | 10 | Linting |
 | [Hono](https://hono.dev/) | 4 | Mock API server |
 | [concurrently](https://github.com/open-cli-tools/concurrently) | 10 | Runs the frontend and the mock API with a single command |
@@ -47,6 +48,12 @@ The frontend and the mock server have separate dependencies:
 ```bash
 npm install
 cd server-mock && npm install && cd ..
+```
+
+To run the [end-to-end tests](#end-to-end-tests) you also need the browser that Playwright uses. It is downloaded once, outside the repository:
+
+```bash
+npx playwright install chromium
 ```
 
 ### 2. Configure environment variables
@@ -130,6 +137,7 @@ To check the pending save, set `MOCK_SAVE_DELAY_MS`, change an hour and press **
 | `npm run lint` | Run ESLint |
 | `npm run test` | Run unit tests with Vitest (watch mode) |
 | `npm run test:run` | Run unit tests once (e.g. for CI). Wraps `vitest run` and normalizes the drive letter of the cwd to uppercase, because on Windows a lowercase one (`d:\`) makes Vitest fail |
+| `npm run test:e2e` | Run the end-to-end tests with Playwright, in Chromium. It builds the app and starts the mock on its own ports (4173 and 3101), so it does not interfere with `dev:all`. See [End-to-end tests](#end-to-end-tests) |
 | `npm run start:api-server` | Start the mock API server (`server-mock/`) |
 | `npm run typecheck:api-server` | Type-check the mock API with `server-mock/tsconfig.json`. It needs the dependencies of `server-mock` installed |
 
@@ -142,17 +150,20 @@ Nothing is committed straight to `main`. Every change goes through a branch and 
 3. **Green CI**: the `Lint, test and build` check must pass.
 4. **Merge**, and then update the local `main` with `git switch main && git pull`.
 
-CI is defined in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml). On every pull request to `main` and every push to `main` it runs `npm ci` (at the root and in `server-mock`), `npm run lint`, `npm run test:run`, `npm run build` and `npm run typecheck:api-server` on Linux, with the Node version of `.nvmrc` and the npm cache. A new push to a pull request cancels its previous run; runs on `main` are never canceled.
+CI is defined in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml). On every pull request to `main` and every push to `main` it runs `npm ci` (at the root and in `server-mock`), `npm run lint`, `npm run test:run`, `npm run build` and `npm run typecheck:api-server` on Linux, with the Node version of `.nvmrc` and the npm cache. Then it installs Chromium (`npx playwright install --with-deps chromium`, not cached) and runs `npm run test:e2e`; if something fails, the Playwright report and the traces are uploaded as an artifact for 7 days. The end-to-end tests are in the same job, so the name of the required check did not change, and a failing one blocks the merge. A new push to a pull request cancels its previous run; runs on `main` are never canceled.
 
 The workflow only reports the result. Blocking the merge is a repository setting: a ruleset on `main` that requires a pull request and the `Lint, test and build` check.
 
 ## Project structure
 
 ```
+├── e2e/                          # End-to-end tests (Playwright), one *.e2e.ts file per area
+│   └── support/                  # The shared `test` (resets the mock before each one), helpers and ports
+├── playwright.config.ts          # Starts the mock and the built app, and fixes the locale
 ├── server-mock/                  # Mock API (Hono, in-memory data)
 │   ├── src/
 │   │   ├── index.ts              # Endpoints
-│   │   ├── mock-data.ts          # Initial data (user1)
+│   │   ├── mock-data.ts          # Initial data (user1) and a fresh copy of it
 │   │   ├── api-model.ts
 │   │   ├── mappers.ts
 │   │   ├── routes.ts
@@ -313,7 +324,7 @@ interface WorkedHoursModel {
 
 ## Mock API
 
-The mock server (`server-mock/`) runs on `http://localhost:3001` with CORS enabled. Data is kept **in memory**: changes are lost when the server restarts. It can also delay and fail its responses on purpose, see [Simulate a slow or failing API](#4-simulate-a-slow-or-failing-api-optional).
+The mock server (`server-mock/`) runs on `http://localhost:3001` (or on `MOCK_PORT`, see below) with CORS enabled. Data is kept **in memory**: changes are lost when the server restarts. It can also delay and fail its responses on purpose, see [Simulate a slow or failing API](#4-simulate-a-slow-or-failing-api-optional).
 
 | Method | Endpoint | Body | Response |
 |---|---|---|---|
@@ -323,6 +334,14 @@ The mock server (`server-mock/`) runs on `http://localhost:3001` with CORS enabl
 | `PUT` | `/api/dashboard?userId=&monthId=&yearId=` | `DashboardModel[]` | `true` / `false`. Replaces all tasks of that month (creates, updates and deletes). `400` with `{ error }`, without changing anything, if the body is not a list or a task has a `monthId` or `yearId` different from the query |
 | `GET` | `/api/summary?userId=&yearId=` | — | `DashboardModel[]` with every task of that user and year, used by the yearly summary. `400` if `userId` or `yearId` is missing or not an integer |
 | `GET` | `/api/years?userId=` | — | `number[]` with the years of the year selector, in ascending order and without gaps: from the first year with tasks (the previous year at the latest) to the current year of the server's clock. `400` if `userId` is missing or not an integer |
+| `POST` | `/api/test/reset` | — | `true`. Puts the data back as it was when the server started (`user1` and his tasks, no other account). **It only exists when the server is started with `MOCK_ENABLE_RESET=true`**, and answers `404` otherwise |
+
+Two more environment variables, read when the server starts and unrelated to the simulation of delays and failures. Both are for the [end-to-end tests](#end-to-end-tests), which set them themselves:
+
+| Variable | Effect |
+|---|---|
+| `MOCK_PORT` | Port of the server. It is `3001` if the variable is missing or if it is not a number. A number that is not a valid port (`-5`, `70000`) is not corrected: the server fails to start. The end-to-end tests use `3101`, so they never reach the mock of `npm run dev:all` |
+| `MOCK_ENABLE_RESET` | With `true`, registers `POST /api/test/reset`. Off by default, so a normal run has no way to wipe its data |
 
 Example `GET /api/dashboard?userId=1&monthId=11&yearId=2026`:
 
@@ -362,6 +381,7 @@ Unit tests cover the pure logic of the app:
 | `request-helpers.spec.ts` | Latest-request tracker (`createLatestRequestTracker`): only the latest request counts, also when the responses arrive out of order, and invalidating the pending ones. `readJsonResponse`: an HTTP error becomes a rejection with the `error` of the body or the status. `isTimeoutError`: true for the reason of an `AbortSignal.timeout` that fired, false for a manual abort, a network or HTTP error and anything that is not an error |
 | `server-mock/src/validations.spec.ts` | The tasks of a `PUT` must belong to the month and the year of the query |
 | `server-mock/src/years.spec.ts` | Years that can be selected: without gaps, from the first one with tasks to the current one, always with the previous one |
+| `server-mock/src/mock-data.spec.ts` | `getInitialWorkers`: `user1` with his tasks, the same data on every call, and a copy that nothing done to it can reach (what the reset of the end-to-end tests relies on) |
 | `alert.business.spec.ts` | ARIA role of an alert: `status` for a success message, `alert` for an error or a warning |
 | `alert.component.spec.ts` | Both live regions of `Alert` stay mounted and empty without a message, and the message goes into the one of its type. The close button has an accessible name, sits outside the regions and is only offered with a message (rendered to a string with `react-dom/server`) |
 | `header.component.spec.ts` | The logout is a button with an accessible name and its icon is decorative. While saving it is `aria-disabled` and its name says why; otherwise it has no `aria-disabled` (rendered to a string with `react-dom/server`) |
@@ -378,6 +398,30 @@ npm run test:run    # single run
 ```
 
 `describe`, `it`, `expect`, `vi`… are globals. Their types (`vitest/globals`) are only in `tsconfig.test.json`, which includes the `*.spec.ts` files of `src/` and `server-mock/src/` and extends `tsconfig.app.json`. `tsconfig.app.json` excludes the specs, so app code can't use them. `tsconfig.json` references both, so `npm run build` type-checks the specs too.
+
+### End-to-end tests
+
+They drive the real app in Chromium with [Playwright](https://playwright.dev/), against the mock. They live in `e2e/`, in files that end in `.e2e.ts` (not `.spec.ts`, which Vitest picks up), and `npm run test:e2e` runs them. Download the browser once first: `npx playwright install chromium`.
+
+Nothing has to be started by hand. `playwright.config.ts` starts the mock on port 3101 (with `MOCK_ENABLE_RESET=true`), builds the app with `VITE_IS_MOCK=true` into `dist-e2e`, serves it on port 4173 and stops both when the run ends. The ports are not the ones of `npm run dev:all` (3001 and 5173), and an existing server is never reused, so the tests can't change the data of a mock you are using. The mock of the tests also gets `MOCK_MAX_DELAY_MS`, `MOCK_FAIL_RATE` and `MOCK_SAVE_DELAY_MS` set to `0` (off): the process would otherwise inherit the ones left in your terminal (see [Simulate a slow or failing API](#4-simulate-a-slow-or-failing-api-optional)) and tests with nothing wrong would fail. The app is built instead of run with the dev server because in development StrictMode loads everything twice, and Vite may reload the page when it finds `exceljs` (a dynamic import) in the middle of a test (this second one is deduced from how Vite works, not reproduced).
+
+| File | Covers |
+|---|---|
+| `access.e2e.ts` | Login (valid, wrong and empty), create account (valid, passwords that do not match, existing user), protected routes without a user, the 404 page, logout and that Back does not bring the session back |
+| `time-tracker.e2e.ts` | The tasks and totals of a month, month and year selectors, weekends disabled, totals recalculated while typing, rounding to two decimals when leaving a cell, the arrow keys, **Save** and persistence, adding and deleting a task, the warning of changing month or year with unsaved changes, the confirmation of leaving by the link, the logout and Back with unsaved changes, and the name of the Excel file |
+| `yearly-summary.e2e.ts` | Total and average of 2026 and 2025, a saved change (and not an unsaved one), and the way back keeping the year |
+| `loading-states.e2e.ts` | With `page.route`: a response that arrives after a newer month is ignored, also when it fails; nothing can be done while a month loads (and no `PUT` is sent); a month that failed to load stays blocked until **Retry**; while saving, the month, the link to the summary and the logout are blocked and a second **Save** is ignored; a rejected save keeps the changes |
+| `accessibility.e2e.ts` | [axe-core](https://github.com/dequelabs/axe-core) (WCAG 2.0, 2.1 and 2.2, levels A and AA) on the login (also with an error on screen), create account, time tracker, yearly summary and the 404 page. An automatic check only finds part of the problems: it does not replace trying the pages with a keyboard and a screen reader |
+
+How they are written:
+
+- **Selectors.** `getByRole`, `getByLabel` and `getByText`, so a test also fails when a control loses its accessible name. The exceptions are `getByPlaceholder` for the fields of the login and create account forms, which have a placeholder and no label, and CSS where a role gives no name. There are two such cases. The cards of the yearly summary are a `<dl>`: the role of a `<dt>` (`term`) takes no name from its content, so the label is found by its text and its value is the `<dd>` next to it (`locator('dl > div')` and `locator('dd')`). The options of the year selector are read all at once with `locator('option')`, to compare the whole list in one assertion.
+- **One worker, and a reset.** The mock keeps its data in memory, so the `test` of `e2e/support/test.ts` calls `POST /api/test/reset` before every test and they run one at a time. The user only lives in memory too, so every test logs in through the form.
+- **Fixed locale.** The browser runs in `en-US`: the totals follow the language of the browser, so the expected numbers (`141.20`, `1859.20`…) don't depend on the machine. They are calculated from `server-mock/src/mock-data.ts` with the rules of the app, not copied from this README.
+- **Held and failed responses.** `page.route` holds a response until the test lets it through (`createGate`), or answers with an error. Playwright treats `aria-disabled` as disabled and would wait for the button, so a test that clicks an unavailable control, as a user can, uses `{ force: true }`.
+- **Dialogs.** The `window.confirm` of unsaved changes is answered with `answerNextDialog`, which gives back its message.
+
+Not covered: Firefox and WebKit, the 15 second timeout of the save (it would need `page.clock`), the warning when closing the tab (`beforeunload`), and the exact list of years (the server adds the current year of its clock, so the test only checks that 2025 and 2026 are in it).
 
 ## Path aliases
 
@@ -405,11 +449,35 @@ import { Header } from '@/common/components/header';
 The full description of each item is in its GitHub issue. This list only has one line per open issue.
 
 - [ ] Block Spain's national holidays like weekends ([#8](https://github.com/antonio06/time-tracker/issues/8))
-- [ ] Add end-to-end tests with Playwright ([#12](https://github.com/antonio06/time-tracker/issues/12))
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
 - [ ] A save that timed out can still reach the server after a newer one ([#39](https://github.com/antonio06/time-tracker/issues/39))
+- [ ] Fix the vulnerabilities that npm audit reports in the root dependencies ([#42](https://github.com/antonio06/time-tracker/issues/42))
 
 ## Work log
+
+### 2026-12-17
+- End-to-end tests with Playwright (`chore/e2e-playwright-tests`, [#12](https://github.com/antonio06/time-tracker/issues/12)). 47 tests in 5 files drive the built app in Chromium against the mock: access, the time tracker, the yearly summary, the loading and saving states (with `page.route`) and an axe-core check of every page. How to run them and what each file covers is in [End-to-end tests](#end-to-end-tests).
+  - **Exception to the rule of not starting servers** (Antonio). `npm run test:e2e` starts two servers (the mock and the built app), so Claude does not run it. For this task only, Antonio allowed it with these conditions: only for #12; always in the foreground; asking him for permission **every time**, with no rule added to `permissions.allow` (`.claude/settings.json` has no changes); no killing or stopping any process (the servers are Playwright's, which closes them when the run ends); and without touching `dev:all` (the tests use ports 3101 and 4173, and Playwright never reuses a server that is running). The rule stays in force for every other task: `CLAUDE.md` says that Claude asks Antonio to run `npm run test:e2e` when the visible behavior of the UI changes. It was run 6 times, each with his permission.
+  - **Decisions** (Antonio): include `@axe-core/playwright`, and the exception above. Mine, approved with the plan: Chromium only, one worker with the mock reset before each test, `e2e/*.e2e.ts` so that Vitest does not pick the files up, and the built app instead of the dev server.
+  - **Mock.** `getInitialWorkers()` (`mock-data.ts`) gives a deep copy of `user1`. `POST /api/test/reset` puts the data back to it, and only exists with `MOCK_ENABLE_RESET=true` (a normal run answers `404`). `MOCK_PORT` changes the port (3001 by default). `mock-data.spec.ts` (3). The reset route was only exercised through the end-to-end tests.
+  - **Setup.** `playwright.config.ts` starts the mock with `npx tsx src/index.ts` and builds and serves the app (`vite build` and `vite preview` into `dist-e2e`) with `VITE_IS_MOCK` and `VITE_BASE_URL` in the environment of the process, which win over `.env`. `locale: 'en-US'`, `forbidOnly` in the CI, the HTML report with `open: 'never'` (by default it opens a server and the command never ends). `tsconfig.e2e.json` is referenced from `tsconfig.json`, so `npm run build` type-checks `e2e/`. ESLint ignores the output folders, and has a block for `e2e/` that turns off `react-hooks/rules-of-hooks`: the `use` of the fixtures of Playwright looks like the hook of React 19.
+  - **Expected numbers.** Calculated with a read-only script over `server-mock/src/mock-data.ts` with the rules of the app: November 2026 has Task 1 = 26.20, Task 2 = 115.00 and 141.20 in total; the yearly summary of 2026 is 1859.20 and 7.12, and the one of 2025 is 1936.00 and 7.42 (261 working days in both). Editing Task 1 of the 2nd of November from 0.5 to 2 gives 142.70 and, in the summary, 1860.70 and 7.13.
+  - **axe.** The 6 tests pass with no rule left out: the login (also with an error on screen), create account, the time tracker, the yearly summary and the 404 page. That only means that axe finds nothing: it is an automatic check, not a review with a keyboard and a screen reader. The login fields only have a placeholder and no label, and axe accepts that.
+  - **CI.** The same job, with the same name (the rule of the branch asks for it by name), runs `npx playwright install --with-deps chromium` and `npm run test:e2e` after the other steps, and uploads the report and the traces if something fails (`actions/upload-artifact@v7`, the latest major according to `gh api`). The timeout goes from 10 to 20 minutes. **The workflow has not run yet**, and its YAML was not validated with a parser (there is none installed, and no Python): the pull request will be the first run. The browser is not cached.
+  - **Runs.**
+    1. Only `access.e2e.ts`: 10 of 10.
+    2. The 5 files: 40 of 47. The first three tests of the run failed with a timeout of 30 seconds: two with "while setting up page" (starting the browser took that long) and one waiting for the **Login** button. A fourth failed because a login did not finish in 5 seconds. The machine had its CPU at 100% and 1.3 GB of memory free, which I saw when I looked, but I did not find out what was using it. The other three were my own mistake: the `<dt>` of the summary has the role `term`, which takes no name from its content, so `getByRole('term', { name })` never matched. They look for the label by its text now.
+    3. After Antonio closed tabs and Discord, and with the default timeouts again (I had raised them to 60 and 10 seconds in between, and he asked to put them back): 47 of 47 in 1.5 minutes.
+    4. With three temporary mutations, see below.
+    5. On the state before the review: 47 of 47 in 2.6 minutes.
+    6. After the review, with `MOCK_FAIL_RATE=1`, `MOCK_MAX_DELAY_MS=3000` and `MOCK_SAVE_DELAY_MS=8000` set in the environment of the command, to check that `playwright.config.ts` turns them off for the mock: **46 of 47** in 3.0 minutes. If the variables had reached the mock, every load would have failed; 46 tests pass and the mock printed no "Simulating" line, so they did not. The one that failed is the first test of the run (log in with valid credentials): it timed out at 30 seconds waiting for the login page to show its fields, which is the cold start of the browser and the first page, the same kind of failure as in run 2 (right after it the machine had 2.2 GB free and the CPU at 73%). I did not rerun it and left the timeouts as they are, as Antonio asked: whether to raise them is decided later. The CI runner is probably faster, but that is a guess.
+  - **Do the tests fail?** Three mutations in `time-tracker.page.tsx`, reverted afterwards (`git diff -- src` is empty): without the `isLatestRequest()` check in the `then` of `loadedTrackerList`, the test of the response that arrives late fails; without it in the `catch`, the one of an old failure fails (an alert shows); without the `if (!isEditable)` of `saveDashboard`, the ones of "nothing while loading", "a month that failed to load" (a `PUT` is sent over an empty table) and "while saving" fail (a second **Save** sends a second `PUT`). The only test of the file that still passed was the one of the selectors after a failed month, which has no relation with those lines. The test of the rejected save also failed, but in its `beforeEach` (the first load of November did not finish in 5 seconds, neither the month nor the years), which no mutated line explains; I did not find the cause and it did not repeat in the final run.
+  - **Playwright and `aria-disabled`.** Playwright treats `aria-disabled="true"` as disabled and waits for the button, so the tests that click an unavailable control, as a user can, use `{ force: true }`.
+  - **Limit of the "no `PUT`" tests.** The ones that check that nothing was saved (`expect(saves).toEqual([])`) read the list right after the click, without waiting for the `request` event of the browser. A `PUT` that left a moment later would not be seen by that line. With the guard of `saveDashboard` removed they did fail (see above), so they detect it in practice, but the check is not airtight.
+  - **Review.** The `code-reviewer` found no errors. Antonio decided on its three findings: (1) the two places where the tests use CSS instead of a role are documented as the only exceptions, in this README and in `CLAUDE.md`, and the tests did not change: the `<dl>` cards of the summary (the role `term` takes no name from its content) and the list of `<option>` of the year selector, which is read all at once (a role does give each option a name, so that one is a convenience and not a limit); (2) the mock of the tests gets `MOCK_MAX_DELAY_MS`, `MOCK_FAIL_RATE` and `MOCK_SAVE_DELAY_MS` set to `0` in `playwright.config.ts`, because Playwright starts it with the environment of the terminal and a variable left there would reach it; (3) the README of `MOCK_PORT` now says that the default only applies if it is missing or not a number: `-5` or `70000` are not corrected and the server fails to start.
+  - **Not covered**, as the README says: Firefox and WebKit, the 15 second timeout of the save and the `beforeunload` warning. The `aria-disabled` behavior is read from the documentation of Playwright, not tried without `force`.
+  - **Found on the way, not fixed.** `npm install` reports 19 vulnerabilities (2 high and 2 critical), none in the new packages: `npm audit` lists `exceljs`, `archiver`, `unzipper`, `glob`, `uuid`, `eslint` and its typescript-eslint packages, `cross-spawn`, `minimatch`, `rimraf` and `vite`. They are already there before this task, and I did not look at which ones matter during this task; that analysis (which ones reach the app and which are development only) is in [#42](https://github.com/antonio06/time-tracker/issues/42).
+  - Checks: `npm run lint`, `npm run test:run` (23 files and 180 tests, before 22 and 177), `npm run build` and `npm run typecheck:api-server` pass. `npm run test:e2e` gave 47 of 47 in runs 3 and 5, and 46 of 47 in the last one (see "Runs"), so it is not yet reliable on this machine at the first test of a run.
 
 ### 2026-12-16
 - The browser's Back and Forward buttons no longer leave the time tracker while saving (`fix/back-button-while-saving`, [#38](https://github.com/antonio06/time-tracker/issues/38)). With unsaved changes they ask for confirmation too.

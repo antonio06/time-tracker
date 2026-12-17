@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { logger } from 'hono/logger';
 import { cors } from 'hono/cors';
 import { serve } from '@hono/node-server';
-import { workerData } from './mock-data';
+import { getInitialWorkers } from './mock-data';
 import * as model from './api-model';
 import { routes } from './routes';
 import { mapWorkerToUser } from './mappers';
@@ -10,7 +10,11 @@ import { maxDelayMs, failRate, saveDelayMs, randomDelay, randomFailure, delaySav
 import { isDashboardOfPeriod } from './validations';
 import { getUserYears } from './years';
 
-let workerDataListCopy: model.Worker[] = [{ ...workerData }];
+let workerDataListCopy: model.Worker[] = getInitialWorkers();
+
+// Port 3001 unless MOCK_PORT says otherwise. The end-to-end tests use another one, so they never
+// meet the mock that `npm run dev:all` starts
+const port = Number(process.env.MOCK_PORT) || 3001;
 
 const app = new Hono();
 
@@ -116,7 +120,16 @@ app.post(routes.createAccount, async (context) => {
   return context.json(userMapped);
 });
 
-serve({ fetch: app.fetch, port: 3001 }, (info) => {
+// Only for the end-to-end tests, which need every test to start from the original data. Off by default,
+// so the route doesn't exist (404) in a normal run. The data lives in memory, so a restart also resets it
+if (process.env.MOCK_ENABLE_RESET === 'true') {
+  app.post(routes.reset, (context) => {
+    workerDataListCopy = getInitialWorkers();
+    return context.json(true);
+  });
+}
+
+serve({ fetch: app.fetch, port }, (info) => {
   console.log(`API running on ${info.port}`);
   logSimulation();
 });
