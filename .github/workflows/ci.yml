@@ -18,10 +18,11 @@ concurrency:
 
 jobs:
   checks:
-    # Branch protection requires this check by name: renaming it breaks the rule
+    # Branch protection requires this check by name: renaming it breaks the rule. It also runs the
+    # end-to-end tests, so the name is no longer the whole story, but a new check would have to be added to the rule
     name: Lint, test and build
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,3 +41,17 @@ jobs:
       - run: npm run test:run
       - run: npm run build
       - run: npm run typecheck:api-server
+      # Last, as it is the slowest. Chromium and the system libraries it needs on Linux, which are not cached:
+      # the download is part of the time of the job
+      - run: npx playwright install --with-deps chromium
+      # Playwright builds the app and starts the mock itself (see playwright.config.ts)
+      - run: npm run test:e2e
+      # What is needed to see why a test failed: the report and the traces
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

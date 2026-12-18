@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "test": "vitest",
     "test:run": "node scripts/run-vitest.mjs",
+    "test:e2e": "playwright test",
     "lint": "eslint .",
     "preview": "vite preview",
     "start:api-server": "cd server-mock && npm run server",
@@ -20,7 +21,9 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
