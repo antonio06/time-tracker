@@ -420,6 +420,7 @@ How they are written:
 - **Fixed locale.** The browser runs in `en-US`: the totals follow the language of the browser, so the expected numbers (`141.20`, `1859.20`…) don't depend on the machine. They are calculated from `server-mock/src/mock-data.ts` with the rules of the app, not copied from this README.
 - **Held and failed responses.** `page.route` holds a response until the test lets it through (`createGate`), or answers with an error. Playwright treats `aria-disabled` as disabled and would wait for the button, so a test that clicks an unavailable control, as a user can, uses `{ force: true }`.
 - **Dialogs.** The `window.confirm` of unsaved changes is answered with `answerNextDialog`, which gives back its message.
+- **Navigations inside the app.** After clicking a link or a button that changes the page, wait for something that only the new page has, such as its heading, before interacting with it. React Router renders the navigation in a transition (`React.startTransition`), so the URL changes before the screen does and `toHaveURL` is not enough. A locator that also matches the previous page (the login and create account forms share their placeholders) would act on the old one.
 
 Not covered: Firefox and WebKit, the 15 second timeout of the save (it would need `page.clock`), the warning when closing the tab (`beforeunload`), and the exact list of years (the server adds the current year of its clock, so the test only checks that 2025 and 2026 are in it).
 
@@ -454,6 +455,14 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] Fix the vulnerabilities that npm audit reports in the root dependencies ([#42](https://github.com/antonio06/time-tracker/issues/42))
 
 ## Work log
+
+### 2026-12-18
+- Fixed the end-to-end test that failed in the first CI run of the pull request (`chore/e2e-playwright-tests`, [#12](https://github.com/antonio06/time-tracker/issues/12)): 46 of 47, with "Should create an account and enter with an empty month" still on `/create-account`. The rest of the job passed, and the report with the trace was uploaded.
+  - **Cause**, rebuilt from the trace: a race in the test, not in the app. After the click on "Create Account" the URL had changed but the login was still on screen, so the username was typed into the field of the login. The create account form then appeared empty, only the passwords were filled, and it showed "Username is required" without sending any request. React Router renders a navigation inside `React.startTransition`.
+  - **Fix.** The test waits for the "Create Account" heading before typing. No timeouts or retries changed. The rule is now in [End-to-end tests](#end-to-end-tests) and in `CLAUDE.md`. The other navigations in `e2e/` only assert afterwards or already wait for the new page.
+  - **Runs**, each with Antonio's permission. That test with `--repeat-each=20`: 19 of 20. The one that failed was the first of the run and did not reach the changed line: opening the first page took 28 seconds, so the 30 seconds were over before the link could be clicked (the cold start already seen on this machine). The full suite: 47 of 47 in 1.4 minutes. The test also passed here before the fix, so these runs don't prove that the race is gone: that rests on the trace and on the next CI run.
+  - Checks: `npm run lint`, `npm run test:run` (23 files and 180 tests) and `npm run build` pass.
+  - **Known limit.** On a slow machine, the first end-to-end test of a run can exceed its 30 seconds because of the cold start of the browser and the first page. It has happened on Antonio's machine; in the only CI run so far the first test took 453 ms. No issue and no higher timeout (Antonio): if it ever fails in the CI, it goes to the backlog then.
 
 ### 2026-12-17
 - End-to-end tests with Playwright (`chore/e2e-playwright-tests`, [#12](https://github.com/antonio06/time-tracker/issues/12)). 47 tests in 5 files drive the built app in Chromium against the mock: access, the time tracker, the yearly summary, the loading and saving states (with `page.route`) and an axe-core check of every page. How to run them and what each file covers is in [End-to-end tests](#end-to-end-tests).

@@ -42,6 +42,8 @@ test.describe('Access', () => {
     // Arrange
     await page.goto('/');
     await page.getByRole('link', { name: 'Create Account' }).click();
+    // The login page also has "Username" and "Password" fields, and the URL changes before the new page is rendered
+    await expect(page.getByRole('heading', { name: 'Create Account' })).toBeVisible();
 
     // Act
     await page.getByPlaceholder('Username', { exact: true }).fill('user2');
