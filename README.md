@@ -453,6 +453,8 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
 - [ ] A save that timed out can still reach the server after a newer one ([#39](https://github.com/antonio06/time-tracker/issues/39))
 - [ ] Fix the vulnerabilities that npm audit reports in the root dependencies ([#42](https://github.com/antonio06/time-tracker/issues/42))
+- [ ] Let the signed-in user change their password ([#44](https://github.com/antonio06/time-tracker/issues/44))
+- [ ] Recover a forgotten password with a temporary key sent by email ([#45](https://github.com/antonio06/time-tracker/issues/45))
 
 ## Work log
 
