@@ -80,6 +80,19 @@ test.describe('Accessibility', () => {
     expect(violations).toEqual([]);
   });
 
+  test('Should have no violations in change password', async ({ page }) => {
+    // Arrange
+    await openTimeTracker(page);
+    await page.getByRole('link', { name: 'Change password' }).click();
+    await expect(page.getByRole('heading', { name: 'Change Password' })).toBeVisible();
+
+    // Act
+    const violations = await checkAccessibility(page);
+
+    // Assert
+    expect(violations).toEqual([]);
+  });
+
   test('Should have no violations in the page that is not found', async ({ page }) => {
     // Arrange
     await page.goto('/does-not-exist');

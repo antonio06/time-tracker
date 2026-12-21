@@ -8,7 +8,8 @@ interface Props {
   // 'saving' is for the pages that also write, like the time tracker
   status: LoadStatus | 'saving';
   message: string;
-  onRetry: () => void;
+  // Only for the pages that load data: without it there is no Retry button
+  onRetry?: () => void;
   // Centered by default
   align?: 'start';
 }
@@ -21,7 +22,7 @@ export const LoadStatusLine: React.FC<Props> = ({ id, status, message, onRetry, 
   const handleRetryClick = () => {
     // The button disappears while loading: without this, the focus would be lost
     messageRef.current?.focus();
-    onRetry();
+    onRetry?.();
   };
 
   const messageClass = status === 'ready' ? classes.visuallyHidden : classes.message;
@@ -31,7 +32,7 @@ export const LoadStatusLine: React.FC<Props> = ({ id, status, message, onRetry, 
       <p id={id} ref={messageRef} role="status" tabIndex={-1} className={`${messageClass} ${status === 'error' ? classes.error : ''}`}>
         {message}
       </p>
-      {status === 'error' && (
+      {status === 'error' && onRetry && (
         <button type="button" className={classes.retryButton} onClick={handleRetryClick}>Retry</button>
       )}
     </div>

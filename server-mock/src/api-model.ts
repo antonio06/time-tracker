@@ -3,6 +3,11 @@ export interface UserCredentials {
   password: string;
 }
 
+export interface PasswordChange {
+  currentPassword: string;
+  newPassword: string;
+}
+
 export interface Worker {
   id: number;
   name: string;
