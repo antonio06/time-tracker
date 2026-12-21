@@ -456,6 +456,14 @@ import { Header } from '@/common/components/header';
 - **Task ids for new tasks are generated on the client** (`Date.now() + Math.random()`). That's fine for the mock, but a real backend should assign ids when saving.
 - **The output of `formatHours` depends on the machine**: it uses the default locale of the runtime (the browser's, in the app), so `1.5` is `1.50` or `1,50`. Specs must not compare it with a fixed string: use `createHoursFormatter('en-US')` or `createHoursFormatter('es-ES')`.
 - **Searching with `rg` from Git Bash on Windows can silently find nothing.** `rg` is a native `.exe`, and MSYS turns arguments that start with `/` or `@/` into Windows paths before passing them: `rg "@/common/api" src` actually searches for `@C:/Program Files/Git/common/api`, so it finds nothing and reports no error. Prefix the command with `MSYS_NO_PATHCONV=1` (or use your editor's search). Arguments that only contain a slash, like `src/pages` or `from '@/pages`, are not converted.
+- **`npm audit` reports `exceljs`, `unzipper` and `uuid`, and that is accepted** ([#42](https://github.com/antonio06/time-tracker/issues/42), checked on 2026-12-21). `unzipper` has a Zip Slip advisory ([GHSA-2756-j7rr-9464](https://github.com/advisories/GHSA-2756-j7rr-9464)), `uuid` a missing bounds check ([GHSA-w5hq-g745-h8pq](https://github.com/advisories/GHSA-w5hq-g745-h8pq)), and `exceljs` is listed for depending on them. There is no fix to take: `exceljs` 4.4.0 is the latest version, and the one `npm audit` suggests, 1.7.0, is a downgrade to an old major. They don't reach users:
+  - The app only loads `exceljs` in the browser, where Vite takes its prebuilt `dist/exceljs.min.js`. Neither that file nor the built chunk mentions `unzipper`. This is only a search by name: `npm audit` does not see what the prebuilt file bundles.
+  - `exceljs` uses `unzipper` in its streaming reader for Node (`unzip.Parse`), which the project does not use. In Node, only `time-tracker.excel.spec.ts` imports `exceljs`, to build a workbook in memory.
+  - `exceljs` only calls `uuid.v4()`, without a buffer. The advisory is about `v3`, `v5` and `v6` with one.
+
+  `overrides` were ruled out: the patched versions (`unzipper` 0.12.5, `uuid` 11.1.1) are outside the ranges `exceljs` asks for (`^0.10.11`, `^8.3.0`), and forcing them would change an unmaintained library in paths that can't be tested in the browser.
+
+  Check again if `exceljs` is ever used in Node or with files uploaded by users, if it publishes a new version, or if `npm audit` lists something else. The list also changes when GitHub edits an advisory, without any change here.
 
 ## Backlog
 
@@ -464,12 +472,19 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] Block Spain's national holidays like weekends ([#8](https://github.com/antonio06/time-tracker/issues/8))
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
 - [ ] A save that timed out can still reach the server after a newer one ([#39](https://github.com/antonio06/time-tracker/issues/39))
-- [ ] Fix the vulnerabilities that npm audit reports in the root dependencies ([#42](https://github.com/antonio06/time-tracker/issues/42))
 - [ ] Recover a forgotten password with a temporary key sent by email ([#45](https://github.com/antonio06/time-tracker/issues/45))
 
 ## Work log
 
 ### 2026-12-21
+- Updated the development dependencies that `npm audit` reported as vulnerable, and accepted what is left in the chain of `exceljs` (`fix/npm-audit-vulnerabilities`, [#42](https://github.com/antonio06/time-tracker/issues/42)). `npm audit` goes from 19 vulnerable packages to `exceljs`, `unzipper` and `uuid`. No code changes.
+  - **Decisions** (Antonio): a narrow update instead of `npm audit fix`; accept the rest, explained in [Gotchas](#gotchas); and keep `rolldown` 1.2.19 with its six lockfile entries.
+  - **Update.** `vite` 8.3.6 → 8.3.8 (with `rolldown` 1.2.16 → 1.2.19), `eslint` 10.14.0 → 10.17.0, `typescript-eslint` 8.72.1 → 8.75.0, `minimatch` 10.2.6 → 11.0.13 and `cross-spawn` 7.0.6 → 7.1.2. `--before=2026-12-14` leaves out anything published in the last week.
+  - **Why not `npm audit fix`.** Its dry run took the newest versions, some published that same day (such as `vite` 8.4.5), moved `rolldown` to 1.5, added `napi-windows-process-start-time` and downgraded `rimraf` 2.7.1 → 2.2.8 inside `exceljs`.
+  - **New package.** `@isaacs/nonrecursive-glob-match`, which the fixed `minimatch` depends on (same author). `esrecurse` and `@types/esrecurse` are gone.
+  - **Six optional entries in the lockfile.** `rolldown` 1.2.19 declares a WebAssembly binding, `@rolldown/binding-wasm32-wasi`, that neither 1.2.16 nor 1.2.18 declare. It brings `@emnapi/core` and `@emnapi/runtime` (both `2.0.0-beta.2`), `@emnapi/wasi-threads`, `@napi-rs/wasm-runtime` and `@tybys/wasm-util`. All six are dev and optional, have no install scripts, and npm did not install them on this machine (Windows x64). 1.2.18, which `vite` 8.3.8 also accepts, would have left them out.
+  - **An advisory changed during the task.** GitHub narrowed the one of `glob` ([GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g)) to 14.0.0–14.0.5 on 2026-12-21. The installed 7.2.3 is no longer affected, so `glob` and the packages listed because of it (`archiver`, `archiver-utils`, `zip-stream` and `rimraf`) left the report with no change on our side. The issue still lists them.
+  - Checks: `npm run lint`, `npm run test:run` (26 files and 202 tests, as before), `npm run build` and `npm ls` pass.
 - The signed-in user can change their password (`feat/change-password`, [#44](https://github.com/antonio06/time-tracker/issues/44)), on a protected page, `/change-password`, reached from a new link in the header.
   - **Decisions** (Antonio): its own page instead of a dialog; at least 8 characters, also in create account; stay on the page after the change, with the form emptied; and no hashing in the mock, left for a real backend.
   - **Mock.** `POST /api/change-password?userId=` checks the current password first, then the length of the new one and that it differs. A rejected request changes nothing, and a wrong current password is a `400`, not a `401`. `POST /api/create-account` rejects a short password too. The mock has its own copy of the minimum, as it is a separate package.
