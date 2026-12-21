@@ -7,13 +7,14 @@ A web application to track working hours per task across a monthly calendar, wit
 ## Features
 
 - 🔐 **Login and account creation** with protected routes
+- 🔑 **Change password**: the signed-in user types the current password and the new one twice. A password set here or in create account needs at least 8 characters, and the new one has to differ from the current one
 - 📅 **Monthly calendar view** with one column per day of the month
 - 🗓️ **Month and year selectors** to navigate between months and years. The years come from the server: up to the current one, starting at the first one with tasks, and at the previous one at the latest
 - ✅ **Add, rename and delete tasks** directly in the table
 - ⏱️ **Edit worked hours per day** (weekends are disabled). The arrow keys change them by a quarter of an hour. Negative hours are not accepted, and the hours are rounded to two decimals when you leave the cell or press Enter
 - ➕ **Per-task, per-day and grand totals**, recalculated as you type and shown with the decimal separator of the browser's language, like the hour inputs
 - 💾 **Save changes** to the backend. All edits (adding, renaming and deleting tasks, and changing hours) stay local until you press **Save**
-- ⚠️ **Unsaved changes protection**: you get a warning when you change month, open the yearly summary, log out, use the browser's Back or Forward buttons or close the tab with unsaved changes. While a save is in progress, leaving the page is blocked, and closing the tab asks first
+- ⚠️ **Unsaved changes protection**: you get a warning when you change month, open the yearly summary or the change password page, log out, use the browser's Back or Forward buttons or close the tab with unsaved changes. While a save is in progress, leaving the page is blocked, and closing the tab asks first
 - ⏳ **Loading and saving states**: editing, **Save** and the Excel export are only available once the selected month is loaded. A status line, announced to screen readers, says what is going on, with a **Retry** button if the load fails
 - 📊 **Export to Excel**: generates a formatted `.xlsx` file of the current month
 - 📈 **Yearly summary**: total hours worked in the year and average hours per working day (Monday to Friday). It shows a dash instead of the figures until the year is loaded, with a **Retry** button if the load fails
@@ -93,7 +94,7 @@ npm run start:api-server
 npm run dev
 ```
 
-**Mock credentials:** username `user1`, password `test`. You can also create a new account from the login page.
+**Mock credentials:** username `user1`, password `test`. You can also create a new account from the login page. `test` is shorter than the minimum of 8 characters, which only applies to passwords being set, so `user1` can still log in with it. A changed password lasts until the mock restarts.
 
 ### 4. Simulate a slow or failing API (optional)
 
@@ -123,7 +124,7 @@ To check that old responses are ignored: with the delay on, focus the month sele
 
 To check the pending save, set `MOCK_SAVE_DELAY_MS`, change an hour and press **Save**:
 
-- With `8000`, the link to the yearly summary and logout do nothing until the save ends, and closing the tab asks for confirmation. When it ends, they work again and the month shows the saved value.
+- With `8000`, the links to the yearly summary and to change the password, and logout, do nothing until the save ends, and closing the tab asks for confirmation. When it ends, they work again and the month shows the saved value.
 - With `20000`, the page gives up after 15 seconds: the alert says that the changes may or may not have been saved, the table keeps what was typed and **Save** can be pressed again. The server does save, 5 seconds later.
 
 ## Available scripts
@@ -176,7 +177,7 @@ The workflow only reports the result. Blocking the merge is a repository setting
     │   ├── api/                  # API models shared across pages (each page re-exports them)
     │   ├── components/           # Shared UI: alert, header, footer, load status line, table
     │   ├── context/              # React contexts (see below)
-    │   ├── helpers/              # Date utilities, the totals shared by the table and the Excel, the hours formatting and the latest-request tracker
+    │   ├── helpers/              # Date utilities, the totals shared by the table and the Excel, the hours formatting, the latest-request tracker and the password rule
     │   └── model/                # Dashboard view models shared across pages
     ├── core/
     │   └── router/               # Routes, router and ProtectedRoute
@@ -184,6 +185,7 @@ The workflow only reports the result. Blocking the merge is a repository setting
     ├── pages/                    # One folder per page
     │   ├── login/
     │   ├── create-account/
+    │   ├── change-password/
     │   ├── time-tracker/
     │   ├── yearly-summary/
     │   └── not-found/
@@ -223,6 +225,7 @@ The UI never consumes API models directly. Data always goes through a mapper, so
 | `/create-account` | `CreateAccountScene` | Public |
 | `/time-tracker` | `TimeTrackerScene` | Protected |
 | `/yearly-summary` | `YearlySummaryScene` | Protected |
+| `/change-password` | `ChangePasswordScene` | Protected |
 | `*` | `NotFoundScene` | Public |
 
 Protected routes are wrapped in `ProtectedRoute` (`src/core/router/protected-router.component.tsx`), which redirects to `/` when there is no logged-in user:
@@ -234,7 +237,7 @@ Protected routes are wrapped in `ProtectedRoute` (`src/core/router/protected-rou
 />
 ```
 
-The header (user name and logout) is only shown on the time tracker and yearly summary scenes.
+The header (user name, link to change the password and logout) is only shown on the time tracker, yearly summary and change password scenes.
 
 The router is a data router (`createBrowserRouter` and `RouterProvider`), which `useBlocker` needs to stop the browser's Back and Forward buttons (see [Saving model](#saving-model)).
 
@@ -272,10 +275,14 @@ UserProvider
         │           └── TimeTrackerPage ← sets isDirty on any edit, resets it after a successful save,
         │                                 sets isSaving while saving, and guards the way to other routes:
         │                                 asks for confirmation if isDirty, and blocks it while saving
-        └── YearlySummaryScene
+        ├── YearlySummaryScene
+        │   └── AppLayout
+        │       ├── Header
+        │       └── YearlySummaryPage   ← reads the year
+        └── ChangePasswordScene
             └── AppLayout
                 ├── Header
-                └── YearlySummaryPage   ← reads the year
+                └── ChangePasswordPage  ← reads the user
 ```
 
 ### Saving model
@@ -287,9 +294,9 @@ Every load of the month (the one that runs when the month, the year or the user 
 Because **Save** replaces the whole month, saving a table that is empty or belongs to another month destroys data. The page keeps the state of the month on screen (`SheetStatus` in `time-tracker.business.ts`): `loading`, `ready`, `saving` or `error`. Only `ready` means that the tasks are the ones of the server for the month of the title, so it is the only state that allows editing, adding, deleting, saving and exporting:
 
 - When the month, the year or the user changes, the table is cleared and the state goes back to `loading` while rendering, before anything is shown under the new title.
-- A failed load stays blocked, with a **Retry** button. The selectors, the link to the yearly summary and logout keep working. **Retry** hides the alert of the failed load.
+- A failed load stays blocked, with a **Retry** button. The selectors, the links to other pages and logout keep working. **Retry** hides the alert of the failed load.
 - While saving, and until the reload that follows arrives, the month can be read but not edited, and the month and the year can't be changed.
-- While saving, the page can't be left either: the link to the yearly summary and the browser's Back and Forward buttons stay on the page and show a warning, logout does nothing (its button is `aria-disabled` and says so in its name), and closing the tab asks for confirmation, also when there were no unsaved changes. Otherwise the request would have no owner: coming back before it ends could load the old month as `ready`, and saving it again would undo the first save. The result of the save is then always shown to the user.
+- While saving, the page can't be left either: the links to the yearly summary and to change the password, and the browser's Back and Forward buttons, stay on the page and show a warning, logout does nothing (its button is `aria-disabled` and says so in its name), and closing the tab asks for confirmation, also when there were no unsaved changes. Otherwise the request would have no owner: coming back before it ends could load the old month as `ready`, and saving it again would undo the first save. The result of the save is then always shown to the user.
 - Every navigation to another route goes through one `useBlocker` in the page, which refuses it while saving and asks first with unsaved changes. The logout clears the user before navigating, so the header decides on its own: it discards the changes and navigates in the same event, and the blocker reads that before any render (`hasUnsavedChanges`). Closing or reloading the tab is not a navigation of the router: `UnsavedChangesProvider` asks with `beforeunload`.
 - The `PUT` gives up after 15 seconds (`AbortSignal.timeout`), so the block can't last forever. A timeout does not say whether the server saved, so it is not treated as a plain failure: the month goes back to `ready`, the changes stay on screen and unsaved, and the alert says they may or may not have been saved. Pressing **Save** again is safe, as the `PUT` replaces the whole month.
 - Changing the month or the year closes whatever alert is on screen, as it is about the month being left. A blocked change keeps the month and shows why.
@@ -329,7 +336,8 @@ The mock server (`server-mock/`) runs on `http://localhost:3001` (or on `MOCK_PO
 | Method | Endpoint | Body | Response |
 |---|---|---|---|
 | `POST` | `/api/login` | `{ name, password }` | `{ id, name }`, or `null` if credentials are wrong |
-| `POST` | `/api/create-account` | `{ name, password }` | `{ id, name }`. `400` if fields are missing, `409` if the user already exists |
+| `POST` | `/api/create-account` | `{ name, password }` | `{ id, name }`. `400` if fields are missing or the password has fewer than 8 characters, `409` if the user already exists |
+| `POST` | `/api/change-password?userId=` | `{ currentPassword, newPassword }` | `true`. `400` with `{ error }` if `userId` or a password is missing, the current one is wrong, or the new one has fewer than 8 characters or is the current one; `404` if there is no user with that id. Nothing changes if it is rejected. A wrong current password is never a `401`, which is left for the sessions of [#4](https://github.com/antonio06/time-tracker/issues/4) |
 | `GET` | `/api/dashboard?userId=&monthId=&yearId=` | — | `DashboardModel[]` for that user and month |
 | `PUT` | `/api/dashboard?userId=&monthId=&yearId=` | `DashboardModel[]` | `true` / `false`. Replaces all tasks of that month (creates, updates and deletes). `400` with `{ error }`, without changing anything, if the body is not a list or a task has a `monthId` or `yearId` different from the query |
 | `GET` | `/api/summary?userId=&yearId=` | — | `DashboardModel[]` with every task of that user and year, used by the yearly summary. `400` if `userId` or `yearId` is missing or not an integer |
@@ -369,7 +377,7 @@ Unit tests cover the pure logic of the app:
 | Spec | Covers |
 |---|---|
 | `time-tracker.business.spec.ts` | Day labels for the Excel export header, editing the hours of a day (duplicated, missing and out-of-month days), the status message of the month, when the month or the year can't be changed, when the page can't be left (while saving), when leaving it is stopped (also with unsaved changes), the alert of a save that failed or timed out, which hours are valid (no negative numbers) and the options of the year selector (the years of the server plus the one on screen) |
-| `load-status.component.spec.ts` | The status message stays in a live region in every state, and **Retry** is only offered after a failed load (rendered to a string with `react-dom/server`) |
+| `load-status.component.spec.ts` | The status message stays in a live region in every state, and **Retry** is only offered after a failed load and with a retry action (rendered to a string with `react-dom/server`) |
 | `time-tracker.excel.spec.ts` | Excel workbook content and styles, file name and file download |
 | `time-tracker.mapper.spec.ts` | API model ⇄ view model mapping, also of the years |
 | `yearly-summary.business.spec.ts` | Status message of the year, working days of a year, year total (tasks of other years, invalid months and days outside the month are left out) and average hours per working day |
@@ -379,18 +387,21 @@ Unit tests cover the pure logic of the app:
 | `time-helpers.spec.ts` | Days of the month, day labels and weekend detection |
 | `common-helpers.spec.ts` | Month names and hours formatting in `en-US` and `es-ES` (two decimals, half away from zero on the decimal value, no `-0.00`, no thousands separator), and that `formatHours` builds its formatter once, with the default locale of the runtime. `roundHours`: the same rounding rule as `formatHours` but returning a number, in any locale of the machine (no `-0`, no thousands separator) |
 | `request-helpers.spec.ts` | Latest-request tracker (`createLatestRequestTracker`): only the latest request counts, also when the responses arrive out of order, and invalidating the pending ones. `readJsonResponse`: an HTTP error becomes a rejection with the `error` of the body or the status. `isTimeoutError`: true for the reason of an `AbortSignal.timeout` that fired, false for a manual abort, a network or HTTP error and anything that is not an error |
-| `server-mock/src/validations.spec.ts` | The tasks of a `PUT` must belong to the month and the year of the query |
+| `server-mock/src/validations.spec.ts` | The tasks of a `PUT` must belong to the month and the year of the query. A password needs at least 8 characters and to be a string. A password change needs both passwords, the right current one, checked first, and a new one long enough and different |
 | `server-mock/src/years.spec.ts` | Years that can be selected: without gaps, from the first one with tasks to the current one, always with the previous one |
 | `server-mock/src/mock-data.spec.ts` | `getInitialWorkers`: `user1` with his tasks, the same data on every call, and a copy that nothing done to it can reach (what the reset of the end-to-end tests relies on) |
 | `alert.business.spec.ts` | ARIA role of an alert: `status` for a success message, `alert` for an error or a warning |
 | `alert.component.spec.ts` | Both live regions of `Alert` stay mounted and empty without a message, and the message goes into the one of its type. The close button has an accessible name, sits outside the regions and is only offered with a message (rendered to a string with `react-dom/server`) |
-| `header.component.spec.ts` | The logout is a button with an accessible name and its icon is decorative. While saving it is `aria-disabled` and its name says why; otherwise it has no `aria-disabled` (rendered to a string with `react-dom/server`) |
+| `header.component.spec.ts` | The logout is a button with an accessible name and its icon is decorative. While saving it is `aria-disabled` and its name says why; otherwise it has no `aria-disabled`. There is a link to change the password, marked with `aria-current` only on that page (rendered to a string with `react-dom/server`) |
 | `app-layout.spec.ts` | The slot of the alerts is before the content and outside `main`, which is what scrolls (rendered to a string with `react-dom/server`) |
 | `unsaved-changes-provider.spec.ts` | `hasUnsavedChanges` returns the new value before the next render, as the logout and the route blocker need (rendered to a string with `react-dom/server`) |
 | `login.validations.spec.ts` | Login form validation |
 | `login.mapper.spec.ts` | User API model → view model, and login credentials view model → API model |
-| `create-account.validations.spec.ts` | Create account form validation |
+| `create-account.validations.spec.ts` | Create account form validation, with the minimum length of the password |
 | `create-account.mapper.spec.ts` | User API model → view model, and account credentials view model → API model (`confirmPassword` is not sent) |
+| `change-password.validations.spec.ts` | Change password form validation: required fields, minimum length, different from the current one and matching repetition |
+| `change-password.mapper.spec.ts` | Form view model → API model (`confirmPassword` is not sent) |
+| `password-helpers.spec.ts` | The minimum length of a password, shared by create account and change password |
 
 ```bash
 npm run test        # watch mode
@@ -407,11 +418,12 @@ Nothing has to be started by hand. `playwright.config.ts` starts the mock on por
 
 | File | Covers |
 |---|---|
-| `access.e2e.ts` | Login (valid, wrong and empty), create account (valid, passwords that do not match, existing user), protected routes without a user, the 404 page, logout and that Back does not bring the session back |
+| `access.e2e.ts` | Login (valid, wrong and empty), create account (valid, passwords that do not match, password too short, existing user), protected routes without a user, the 404 page, logout and that Back does not bring the session back |
+| `change-password.e2e.ts` | A change after which only the new password works, a wrong current password, the rules of the form (nothing is sent), the current password as the new one, a second submit while the first is pending, and the confirmation of leaving the time tracker by the header link with unsaved changes |
 | `time-tracker.e2e.ts` | The tasks and totals of a month, month and year selectors, weekends disabled, totals recalculated while typing, rounding to two decimals when leaving a cell, the arrow keys, **Save** and persistence, adding and deleting a task, the warning of changing month or year with unsaved changes, the confirmation of leaving by the link, the logout and Back with unsaved changes, and the name of the Excel file |
 | `yearly-summary.e2e.ts` | Total and average of 2026 and 2025, a saved change (and not an unsaved one), and the way back keeping the year |
 | `loading-states.e2e.ts` | With `page.route`: a response that arrives after a newer month is ignored, also when it fails; nothing can be done while a month loads (and no `PUT` is sent); a month that failed to load stays blocked until **Retry**; while saving, the month, the link to the summary and the logout are blocked and a second **Save** is ignored; a rejected save keeps the changes |
-| `accessibility.e2e.ts` | [axe-core](https://github.com/dequelabs/axe-core) (WCAG 2.0, 2.1 and 2.2, levels A and AA) on the login (also with an error on screen), create account, time tracker, yearly summary and the 404 page. An automatic check only finds part of the problems: it does not replace trying the pages with a keyboard and a screen reader |
+| `accessibility.e2e.ts` | [axe-core](https://github.com/dequelabs/axe-core) (WCAG 2.0, 2.1 and 2.2, levels A and AA) on the login (also with an error on screen), create account, time tracker, yearly summary, change password and the 404 page. An automatic check only finds part of the problems: it does not replace trying the pages with a keyboard and a screen reader |
 
 How they are written:
 
@@ -453,10 +465,28 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
 - [ ] A save that timed out can still reach the server after a newer one ([#39](https://github.com/antonio06/time-tracker/issues/39))
 - [ ] Fix the vulnerabilities that npm audit reports in the root dependencies ([#42](https://github.com/antonio06/time-tracker/issues/42))
-- [ ] Let the signed-in user change their password ([#44](https://github.com/antonio06/time-tracker/issues/44))
 - [ ] Recover a forgotten password with a temporary key sent by email ([#45](https://github.com/antonio06/time-tracker/issues/45))
 
 ## Work log
+
+### 2026-12-21
+- The signed-in user can change their password (`feat/change-password`, [#44](https://github.com/antonio06/time-tracker/issues/44)), on a protected page, `/change-password`, reached from a new link in the header.
+  - **Decisions** (Antonio): its own page instead of a dialog; at least 8 characters, also in create account; stay on the page after the change, with the form emptied; and no hashing in the mock, left for a real backend.
+  - **Mock.** `POST /api/change-password?userId=` checks the current password first, then the length of the new one and that it differs. A rejected request changes nothing, and a wrong current password is a `400`, not a `401`. `POST /api/create-account` rejects a short password too. The mock has its own copy of the minimum, as it is a separate package.
+  - **Client.** `pages/change-password/`, with the usual anatomy. Its fields have a `<label>`, unlike the ones of login and create account, and a hidden `username` for password managers. While the change is being sent, the fields are `readOnly`, the button is `aria-disabled`, a second submit is ignored and `LoadStatusLine` says "Changing password…" (its `onRetry` is optional now). The rule of the length is in `common/helpers/password-helpers.ts`.
+  - **Header.** The link needs no handler: the route blocker of the time tracker already asks with unsaved changes and refuses while saving. It is a `NavLink`, only for its `aria-current="page"`.
+  - **Existing accounts.** The login does not check the length, so `user1` still enters with `test`. The end-to-end tests that create accounts now use `secret123`.
+  - **Limits.** Without sessions ([#4](https://github.com/antonio06/time-tracker/issues/4)) the mock trusts the `userId` of the request: the only barrier is the current password, with no limit of attempts. The page does not block leaving while the change is being sent, and the request has no timeout: leaving before the answer means not seeing whether it was changed.
+  - **Review.** The `code-reviewer` found no errors. Antonio had its four findings applied: two stale comments, the sentence of `CLAUDE.md` about which pages share `LoadStatusLine`, and the `aria-current` of the header link. There was no second review.
+  - **Tests.** 26 files and 202 unit tests (before, 23 and 180). `e2e/change-password.e2e.ts` is new, and there are tests in `access.e2e.ts` and `accessibility.e2e.ts` for the short password and the new page.
+  - **End-to-end.** Antonio ran them: 55 of 55 (before, 47). The first run had one failure that did not happen again; which test failed and why are not recorded.
+  - **Browser.** Antonio checked it in Chrome.
+    - With `user1`, changing `test` to `secret123` shows the success message and empties the form. After logging out, `test` gives "Wrong credentials" and `secret123` gets in.
+    - A wrong current password shows "Failed to change password: Current password is wrong", and what was typed stays.
+    - Tab goes through the three fields and the button, without stopping on the hidden `username`.
+    - The link of the header looks the same on every page.
+    - Not tried by hand: the rejections of the form itself, create account with a short password and a second click with a slow mock (the end-to-end tests cover the three). Not checked with a screen reader.
+  - Checks: `npm run lint`, `npm run test:run`, `npm run build` and `npm run typecheck:api-server` pass.
 
 ### 2026-12-18
 - Fixed the end-to-end test that failed in the first CI run of the pull request (`chore/e2e-playwright-tests`, [#12](https://github.com/antonio06/time-tracker/issues/12)): 46 of 47, with "Should create an account and enter with an empty month" still on `/create-account`. The rest of the job passed, and the report with the trace was uploaded.

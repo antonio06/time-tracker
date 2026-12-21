@@ -7,7 +7,7 @@ import * as model from './api-model';
 import { routes } from './routes';
 import { mapWorkerToUser } from './mappers';
 import { maxDelayMs, failRate, saveDelayMs, randomDelay, randomFailure, delaySave, logSimulation } from './simulation';
-import { isDashboardOfPeriod } from './validations';
+import { getPasswordChangeError, isDashboardOfPeriod, isPasswordChange, isPasswordLongEnough, MIN_PASSWORD_LENGTH } from './validations';
 import { getUserYears } from './years';
 
 let workerDataListCopy: model.Worker[] = getInitialWorkers();
@@ -109,6 +109,10 @@ app.post(routes.createAccount, async (context) => {
     return context.json({ error: 'Name and password are required' }, 400);
   }
 
+  if (!isPasswordLongEnough(user.password)) {
+    return context.json({ error: `Password must have at least ${MIN_PASSWORD_LENGTH} characters` }, 400);
+  }
+
   const exists = workerDataListCopy.some(w => w.name === user.name);
   if (exists) {
     return context.json({ error: 'User already exists' }, 409);
@@ -118,6 +122,32 @@ app.post(routes.createAccount, async (context) => {
   workerDataListCopy = [...workerDataListCopy, newWorker];
   const userMapped = mapWorkerToUser(newWorker);
   return context.json(userMapped);
+});
+
+// A wrong current password is a 400, not a 401: it says nothing about the session of the user
+app.post(routes.changePassword, async (context) => {
+  const userIdParam = context.req.query('userId');
+  const userId = Number(userIdParam);
+  const change = await context.req.json<unknown>();
+
+  if (!userIdParam || !Number.isInteger(userId)) {
+    return context.json({ error: 'userId is required' }, 400);
+  }
+  if (!isPasswordChange(change)) {
+    return context.json({ error: 'Current password and new password are required' }, 400);
+  }
+  // It can be missing with a user still logged in: a restart of the mock forgets the new accounts
+  const worker = workerDataListCopy.find(user => user.id === userId);
+  if (!worker) {
+    return context.json({ error: 'User not found' }, 404);
+  }
+  const error = getPasswordChangeError(change, worker.password);
+  if (error) {
+    return context.json({ error }, 400);
+  }
+
+  workerDataListCopy = workerDataListCopy.map(user => user.id === userId ? { ...user, password: change.newPassword } : user);
+  return context.json(true);
 });
 
 // Only for the end-to-end tests, which need every test to start from the original data. Off by default,

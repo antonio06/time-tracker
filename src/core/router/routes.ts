@@ -3,6 +3,7 @@ interface SwitchRoutes {
 	timeTracker: string;
 	createAccount: string;
 	yearlySummary: string;
+	changePassword: string;
 }
 
 export const switchRoutes: SwitchRoutes = {
@@ -10,4 +11,5 @@ export const switchRoutes: SwitchRoutes = {
 	timeTracker: "/time-tracker",
 	createAccount: "/create-account",
 	yearlySummary: "/yearly-summary",
+	changePassword: "/change-password",
 };

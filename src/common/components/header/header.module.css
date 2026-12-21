@@ -15,6 +15,21 @@
 	gap: 0.5rem;
 }
 
+.actions {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+}
+
+.changePasswordLink {
+	color: var(--color-text-on-color);
+}
+
+.changePasswordLink:focus-visible {
+	outline: 2px solid var(--color-text-on-color);
+	outline-offset: 4px;
+}
+
 .icon {
 	width: 16px;
 	height: 16px;

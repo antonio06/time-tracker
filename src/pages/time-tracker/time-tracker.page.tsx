@@ -123,8 +123,8 @@ export const TimeTrackerPage: React.FC = () => {
     setYear(newYear);
   };
 
-  // Every way to another route goes through here: the yearly summary link, the logout and the browser's
-  // Back and Forward. Closing the tab is not one of them: UnsavedChangesProvider handles it
+  // Every way to another route goes through here: the links of the page and of the header, the logout and
+  // the browser's Back and Forward. Closing the tab is not one of them: UnsavedChangesProvider handles it
   const shouldBlockLeaving = React.useCallback<BlockerFunction>(
     ({ currentLocation, nextLocation }) => (
       currentLocation.pathname !== nextLocation.pathname && isLeaveBlocked(status, hasUnsavedChanges())
@@ -144,7 +144,7 @@ export const TimeTrackerPage: React.FC = () => {
       hideAlert(leaveWarning, false, true);
       return;
     }
-    // The yearly summary only shows saved data, and leaving the page discards the local changes. There
+    // Leaving the page discards the local changes (the yearly summary only shows saved data). There
     // may be nothing left to lose, if the save ended after the block and before this effect
     if (!hasUnsavedChanges() || window.confirm('You have unsaved changes. Do you want to leave anyway?')) {
       // Delayed as in the prompt of React Router: after Back, proceeding at once can race with the

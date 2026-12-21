@@ -47,8 +47,8 @@ test.describe('Access', () => {
 
     // Act
     await page.getByPlaceholder('Username', { exact: true }).fill('user2');
-    await page.getByPlaceholder('Password', { exact: true }).fill('secret');
-    await page.getByPlaceholder('Confirm Password', { exact: true }).fill('secret');
+    await page.getByPlaceholder('Password', { exact: true }).fill('secret123');
+    await page.getByPlaceholder('Confirm Password', { exact: true }).fill('secret123');
     await page.getByRole('button', { name: 'Create Account' }).click();
 
     // Assert
@@ -64,12 +64,27 @@ test.describe('Access', () => {
 
     // Act
     await page.getByPlaceholder('Username', { exact: true }).fill('user2');
-    await page.getByPlaceholder('Password', { exact: true }).fill('secret');
+    await page.getByPlaceholder('Password', { exact: true }).fill('secret123');
     await page.getByPlaceholder('Confirm Password', { exact: true }).fill('other');
     await page.getByRole('button', { name: 'Create Account' }).click();
 
     // Assert
     await expect(errorAlert(page, 'Passwords do not match')).toBeVisible();
+    await expect(page).toHaveURL(/\/create-account$/);
+  });
+
+  test('Should not create an account with a password of fewer than 8 characters', async ({ page }) => {
+    // Arrange
+    await page.goto('/create-account');
+
+    // Act
+    await page.getByPlaceholder('Username', { exact: true }).fill('user2');
+    await page.getByPlaceholder('Password', { exact: true }).fill('secret1');
+    await page.getByPlaceholder('Confirm Password', { exact: true }).fill('secret1');
+    await page.getByRole('button', { name: 'Create Account' }).click();
+
+    // Assert
+    await expect(errorAlert(page, 'Password must have at least 8 characters')).toBeVisible();
     await expect(page).toHaveURL(/\/create-account$/);
   });
 
@@ -79,8 +94,8 @@ test.describe('Access', () => {
 
     // Act
     await page.getByPlaceholder('Username', { exact: true }).fill('user1');
-    await page.getByPlaceholder('Password', { exact: true }).fill('secret');
-    await page.getByPlaceholder('Confirm Password', { exact: true }).fill('secret');
+    await page.getByPlaceholder('Password', { exact: true }).fill('secret123');
+    await page.getByPlaceholder('Confirm Password', { exact: true }).fill('secret123');
     await page.getByRole('button', { name: 'Create Account' }).click();
 
     // Assert

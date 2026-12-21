@@ -33,4 +33,15 @@ describe('LoadStatusLine', () => {
     // Assert
     expect(statusesWithRetry).toEqual(['error']);
   });
+
+  it('Should not offer to retry without a retry action', () => {
+    // Arrange
+    const line = React.createElement(LoadStatusLine, { status: 'error', message: 'Test message' });
+
+    // Act
+    const markup = renderToStaticMarkup(line);
+
+    // Assert
+    expect(markup).not.toContain('<button');
+  });
 });

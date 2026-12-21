@@ -2,7 +2,7 @@ import React from "react";
 import { createBrowserRouter, createRoutesFromElements, Route, RouterProvider } from "react-router-dom";
 import { ProtectedRoute } from "./protected-router.component";
 import { switchRoutes } from "./routes";
-import { LoginScene, NotFoundScene, TimeTrackerScene, CreateAccountScene, YearlySummaryScene } from "@/scenes";
+import { LoginScene, NotFoundScene, TimeTrackerScene, CreateAccountScene, YearlySummaryScene, ChangePasswordScene } from "@/scenes";
 import { TimeProvider, UserProvider } from "@/common/context";
 
 // A data router, which useBlocker needs to stop the browser's Back and Forward buttons
@@ -12,6 +12,7 @@ const createAppRouter = () => createBrowserRouter(createRoutesFromElements(
 		<Route path={switchRoutes.timeTracker} element={<ProtectedRoute><TimeTrackerScene /></ProtectedRoute>} />
 		<Route path={switchRoutes.yearlySummary} element={<ProtectedRoute><YearlySummaryScene /></ProtectedRoute>} />
 		<Route path={switchRoutes.createAccount} element={<CreateAccountScene />} />
+		<Route path={switchRoutes.changePassword} element={<ProtectedRoute><ChangePasswordScene /></ProtectedRoute>} />
 		<Route path="*" element={<NotFoundScene />} />
 	</>
 ));

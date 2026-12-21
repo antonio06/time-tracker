@@ -4,9 +4,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { UnsavedChangesContext } from '@/common/context';
 import { Header } from './header.component';
 
-// Rendered to a string, so no DOM or testing library is needed. The router is for useNavigate
-const renderHeader = () =>
-  renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(Header)));
+// Rendered to a string, so no DOM or testing library is needed. The router is for useNavigate and the link
+const renderHeader = (path = '/') =>
+  renderToStaticMarkup(React.createElement(MemoryRouter, { initialEntries: [path] }, React.createElement(Header)));
 
 const renderHeaderSaving = () => {
   const unsavedChanges = { isDirty: true, setIsDirty: () => { }, hasUnsavedChanges: () => true, isSaving: true, setIsSaving: () => { } };
@@ -48,6 +48,30 @@ describe('Header', () => {
 
     // Assert
     expect(markup).not.toMatch(unavailable);
+  });
+
+  it('Should link to the page that changes the password', () => {
+    // Arrange
+    const changePasswordLink = /<a[^>]*href="\/change-password"[^>]*>Change password<\/a>/;
+
+    // Act
+    const markup = renderHeader();
+
+    // Assert
+    expect(markup).toMatch(changePasswordLink);
+  });
+
+  it('Should mark the link to change the password as the current page only when on it', () => {
+    // Arrange
+    const currentLink = /<a[^>]*aria-current="page"[^>]*>Change password<\/a>/;
+
+    // Act
+    const markupOnThePage = renderHeader('/change-password');
+    const markupElsewhere = renderHeader('/time-tracker');
+
+    // Assert
+    expect(markupOnThePage).toMatch(currentLink);
+    expect(markupElsewhere).not.toContain('aria-current');
   });
 
   it('Should mark the logout as unavailable, and say why in its name, while saving', () => {
