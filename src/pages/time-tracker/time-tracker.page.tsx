@@ -7,7 +7,7 @@ import { LoadStatusLine } from '@/common/components/load-status';
 import * as vm from '@/common/model';
 import * as api from './api';
 import { getMonthName, createLatestRequestTracker } from '@/common/helpers';
-import { mapToVm, createEmptyTrack, mapToModel, mapYearsToVm } from './time-tracker.mapper';
+import { mapToVm, createEmptyTrack, mapToModel, mapYearsToVm, mapHolidaysToVm } from './time-tracker.mapper';
 import { exportTimesheetToExcel } from './time-tracker.excel';
 import { updateTaskHoursByDay, isValidHours, getPeriodChangeWarning, getLeaveWarning, isLeaveBlocked, getSaveErrorMessage, getSelectableYears, getSheetStatusMessage, type SheetStatus } from './time-tracker.business';
 import { getDaysInMonth } from '@/common/helpers';
@@ -27,6 +27,11 @@ export const TimeTrackerPage: React.FC = () => {
   // Empty while they are loading or if that failed: the selector then only has the year on screen
   const [serverYears, setServerYears] = React.useState<number[]>([]);
   const [yearRequests] = React.useState(createLatestRequestTracker);
+
+  // The national holidays of the year on screen. Empty while they are loading or if that failed: no cell is
+  // then blocked for being a holiday. The keys have the year in them, so the ones of another year don't match
+  const [holidays, setHolidays] = React.useState<vm.HolidaysVm>(() => new Set());
+  const [holidayRequests] = React.useState(createLatestRequestTracker);
 
   const [status, setStatus] = React.useState<SheetStatus>('loading');
   const statusId = React.useId();
@@ -70,8 +75,8 @@ export const TimeTrackerPage: React.FC = () => {
   }, [month, year, user.id, hideAlert, requests]);
 
   const retryLoad = () => {
-    // The alert on screen is about the load that failed. The exception is the error of the years, which
-    // is closed too although they are still missing (accepted limit)
+    // The alert on screen is about the load that failed. The exception is the error of the years or of the
+    // holidays, which is closed too although they are still missing (accepted limit)
     closeAlert();
     setStatus('loading');
     loadedTrackerList();
@@ -107,8 +112,8 @@ export const TimeTrackerPage: React.FC = () => {
       hideAlert(warning, false, true);
       return;
     }
-    // The alert on screen is about the month being left. The exception is the error of the years, which
-    // is closed here too (accepted limit)
+    // The alert on screen is about the month being left. The exception is the error of the years or of the
+    // holidays, which is closed here too (accepted limit)
     closeAlert();
     setMonth(newMonth);
   };
@@ -183,8 +188,8 @@ export const TimeTrackerPage: React.FC = () => {
       return;
     }
 
-    // Whatever is on screen is about before this save. The exception is the error of the years, which is
-    // closed too although they are still missing (accepted limit)
+    // Whatever is on screen is about before this save. The exception is the error of the years or of the
+    // holidays, which is closed too although they are still missing (accepted limit)
     closeAlert();
     const dashboardModel = mapToModel(trackerList);
     setStatus('saving');
@@ -255,6 +260,22 @@ export const TimeTrackerPage: React.FC = () => {
     return () => yearRequests.invalidate();
   }, [user.id, hideAlert, yearRequests]);
 
+  // Apart from the month and the years, and only by year: without the holidays the month can still be edited,
+  // as nothing is lost if a holiday cell is typed in. Only the response of the latest year counts
+  React.useEffect(() => {
+    const isLatestRequest = holidayRequests.start();
+    api.getHolidays(year).then((result) => {
+      if (isLatestRequest()) {
+        setHolidays(mapHolidaysToVm(result));
+      }
+    }).catch((error) => {
+      if (isLatestRequest()) {
+        hideAlert(`Error loading holidays: ${error}`, false, true);
+      }
+    });
+    return () => holidayRequests.invalidate();
+  }, [year, hideAlert, holidayRequests]);
+
   return (
     <div className={classes.container}>
       <div className={classes.header}>
@@ -270,7 +291,7 @@ export const TimeTrackerPage: React.FC = () => {
         <ActionsComponent onAddTask={addTask} onGenerateExcelFile={generateExcelFile} onSaveDashboard={saveDashboard} isDisabled={!isEditable} statusId={statusId} />
       </div>
       <LoadStatusLine id={statusId} status={status} message={getSheetStatusMessage(status, `${getMonthName(month)} ${year}`)} onRetry={retryLoad} />
-      <TimeTable trackerList={trackerList} onInputValueNumberChange={handledInputValueNumberChange} onInputValueStringChange={handledInputValueStringChange} onDeleteTask={deleteTask} isReadOnly={!isEditable} isBusy={status === 'loading' || status === 'saving'} />
+      <TimeTable trackerList={trackerList} holidays={holidays} onInputValueNumberChange={handledInputValueNumberChange} onInputValueStringChange={handledInputValueStringChange} onDeleteTask={deleteTask} isReadOnly={!isEditable} isBusy={status === 'loading' || status === 'saving'} />
 
       <Alert message={message} isSuccess={isSuccess} isVisible={isVisible} alertId={alertId} onClose={closeAlert} />
     </div>

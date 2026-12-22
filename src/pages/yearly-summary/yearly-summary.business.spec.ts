@@ -15,6 +15,15 @@ const createTracker = (
   workedHours: workedHours.map((workedHour) => ({ ...workedHour, taskId: id })),
 });
 
+const NO_HOLIDAYS: vm.HolidaysVm = new Set();
+
+// The national holidays of 2026 (server-mock/src/holidays.ts). August 15 is a Saturday and November 1 a
+// Sunday, so 7 of the 9 fall from Monday to Friday
+const HOLIDAYS_2026: vm.HolidaysVm = new Set([
+  '2026-01-01', '2026-01-06', '2026-04-03', '2026-05-01', '2026-08-15',
+  '2026-10-12', '2026-11-01', '2026-12-08', '2026-12-25',
+]);
+
 describe('yearly summary business spec', () => {
   describe('getSummaryStatusMessage', () => {
     it('Should say the year and what is happening to it in every status', () => {
@@ -35,7 +44,7 @@ describe('yearly summary business spec', () => {
       const year = 2026; // Starts on a Thursday
 
       // Act
-      const result = getWorkingDaysInYear(year);
+      const result = getWorkingDaysInYear(year, NO_HOLIDAYS);
 
       // Assert
       expect(result).toBe(261);
@@ -46,7 +55,7 @@ describe('yearly summary business spec', () => {
       const year = 2024;
 
       // Act
-      const result = getWorkingDaysInYear(year);
+      const result = getWorkingDaysInYear(year, NO_HOLIDAYS);
 
       // Assert
       expect(result).toBe(262);
@@ -57,10 +66,43 @@ describe('yearly summary business spec', () => {
       const year = 2022;
 
       // Act
-      const result = getWorkingDaysInYear(year);
+      const result = getWorkingDaysInYear(year, NO_HOLIDAYS);
 
       // Assert
       expect(result).toBe(260);
+    });
+
+    it('Should leave out the national holidays that fall from Monday to Friday', () => {
+      // Arrange
+      const year = 2026; // 261 days from Monday to Friday
+
+      // Act
+      const result = getWorkingDaysInYear(year, HOLIDAYS_2026);
+
+      // Assert
+      expect(result).toBe(254);
+    });
+
+    it('Should not take off a holiday that falls on a weekend', () => {
+      // Arrange
+      const holidays: vm.HolidaysVm = new Set(['2026-08-15', '2026-11-01']); // A Saturday and a Sunday
+
+      // Act
+      const result = getWorkingDaysInYear(2026, holidays);
+
+      // Assert
+      expect(result).toBe(261);
+    });
+
+    it('Should ignore the holidays of another year', () => {
+      // Arrange
+      const holidays: vm.HolidaysVm = new Set(['2025-01-01', '2027-01-01']);
+
+      // Act
+      const result = getWorkingDaysInYear(2026, holidays);
+
+      // Assert
+      expect(result).toBe(261);
     });
   });
 
@@ -161,10 +203,39 @@ describe('yearly summary business spec', () => {
       ];
 
       // Act
-      const result = getYearlySummary(trackerList, 2026);
+      const result = getYearlySummary(trackerList, 2026, NO_HOLIDAYS);
 
       // Assert
       expect(result).toEqual({ totalWorkHoursByYear: 522, averageWorkHours: 2 });
+    });
+
+    it('Should divide by the working days without the holidays', () => {
+      // Arrange
+      // 2026 has 254 working days once the holidays are left out, so 508 hours are 2 hours per working day
+      const trackerList = [
+        createTracker(1, 1, 2026, [{ dateId: 0, value: 254 }]),
+        createTracker(2, 11, 2026, [{ dateId: 0, value: 254 }]),
+      ];
+
+      // Act
+      const result = getYearlySummary(trackerList, 2026, HOLIDAYS_2026);
+
+      // Assert
+      expect(result).toEqual({ totalWorkHoursByYear: 508, averageWorkHours: 2 });
+    });
+
+    it('Should still count the hours worked on a holiday in the total', () => {
+      // Arrange
+      // January 1, 2026 is a holiday and January 2 is not
+      const trackerList = [
+        createTracker(1, 1, 2026, [{ dateId: 0, value: 100 }, { dateId: 1, value: 154 }]),
+      ];
+
+      // Act
+      const result = getYearlySummary(trackerList, 2026, HOLIDAYS_2026);
+
+      // Assert
+      expect(result).toEqual({ totalWorkHoursByYear: 254, averageWorkHours: 1 });
     });
 
     it('Should return 0 hours and a 0 average when the task list is empty', () => {
@@ -172,7 +243,7 @@ describe('yearly summary business spec', () => {
       const trackerList: vm.DashboardVm[] = [];
 
       // Act
-      const result = getYearlySummary(trackerList, 2026);
+      const result = getYearlySummary(trackerList, 2026, NO_HOLIDAYS);
 
       // Assert
       expect(result).toEqual({ totalWorkHoursByYear: 0, averageWorkHours: 0 });

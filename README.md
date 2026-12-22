@@ -11,14 +11,15 @@ A web application to track working hours per task across a monthly calendar, wit
 - 📅 **Monthly calendar view** with one column per day of the month
 - 🗓️ **Month and year selectors** to navigate between months and years. The years come from the server: up to the current one, starting at the first one with tasks, and at the previous one at the latest
 - ✅ **Add, rename and delete tasks** directly in the table
-- ⏱️ **Edit worked hours per day** (weekends are disabled). The arrow keys change them by a quarter of an hour. Negative hours are not accepted, and the hours are rounded to two decimals when you leave the cell or press Enter
+- ⏱️ **Edit worked hours per day** (weekends and national holidays are disabled). The arrow keys change them by a quarter of an hour. Negative hours are not accepted, and the hours are rounded to two decimals when you leave the cell or press Enter
+- 🎉 **National holidays**: Spain's common national holidays are blocked like the weekends, with their own color and "(holiday)" in the name of the cell. They come from the server, one list per year (see [National holidays](#national-holidays)). The hours already saved on a holiday are still shown and counted in the totals
 - ➕ **Per-task, per-day and grand totals**, recalculated as you type and shown with the decimal separator of the browser's language, like the hour inputs
 - 💾 **Save changes** to the backend. All edits (adding, renaming and deleting tasks, and changing hours) stay local until you press **Save**
 - ⚠️ **Unsaved changes protection**: you get a warning when you change month, open the yearly summary or the change password page, log out, use the browser's Back or Forward buttons or close the tab with unsaved changes. While a save is in progress, leaving the page is blocked, and closing the tab asks first
 - ⏳ **Loading and saving states**: editing, **Save** and the Excel export are only available once the selected month is loaded. A status line, announced to screen readers, says what is going on, with a **Retry** button if the load fails
 - 📊 **Export to Excel**: generates a formatted `.xlsx` file of the current month
-- 📈 **Yearly summary**: total hours worked in the year and average hours per working day (Monday to Friday). It shows a dash instead of the figures until the year is loaded, with a **Retry** button if the load fails
-- 🔔 **Alert notifications** for success and error feedback, announced to screen readers. They are shown at the top, below the header, outside the part of the page that scrolls. They stay until you close them or they are no longer true: nothing disappears on a timer. The one exception is the error of loading the selectable years, which some actions on the month close too (see [Saving model](#saving-model))
+- 📈 **Yearly summary**: total hours worked in the year and average hours per working day (Monday to Friday, without the national holidays). It shows a dash instead of the figures until the year and its holidays are loaded, with a **Retry** button if the load fails
+- 🔔 **Alert notifications** for success and error feedback, announced to screen readers. They are shown at the top, below the header, outside the part of the page that scrolls. They stay until you close them or they are no longer true: nothing disappears on a timer. The one exception is the error of loading the selectable years or the holidays, which some actions on the month close too (see [Saving model](#saving-model))
 - 🔌 **Mock / real API switch** via environment variable
 
 ## Tech stack
@@ -170,6 +171,7 @@ The workflow only reports the result. Blocking the merge is a repository setting
 │   │   ├── routes.ts
 │   │   ├── validations.ts        # Checks of the request bodies
 │   │   ├── years.ts              # Years that can be selected
+│   │   ├── holidays.ts           # Spain's national holidays, one list per year (from the BOE)
 │   │   └── simulation.ts         # Optional random delay and failures (off by default)
 │   └── tsconfig.json             # Type-check of the mock, without its specs
 └── src/
@@ -177,8 +179,8 @@ The workflow only reports the result. Blocking the merge is a repository setting
     │   ├── api/                  # API models shared across pages (each page re-exports them)
     │   ├── components/           # Shared UI: alert, header, footer, load status line, table
     │   ├── context/              # React contexts (see below)
-    │   ├── helpers/              # Date utilities, the totals shared by the table and the Excel, the hours formatting, the latest-request tracker and the password rule
-    │   └── model/                # Dashboard view models shared across pages
+    │   ├── helpers/              # Date utilities (also weekends and holidays), the totals shared by the table and the Excel, the hours formatting, the latest-request tracker and the password rule
+    │   └── model/                # Dashboard and holidays view models shared across pages
     ├── core/
     │   └── router/               # Routes, router and ProtectedRoute
     ├── layouts/                  # AppLayout (header + alerts + content + footer)
@@ -301,7 +303,7 @@ Because **Save** replaces the whole month, saving a table that is empty or belon
 - The `PUT` gives up after 15 seconds (`AbortSignal.timeout`), so the block can't last forever. A timeout does not say whether the server saved, so it is not treated as a plain failure: the month goes back to `ready`, the changes stay on screen and unsaved, and the alert says they may or may not have been saved. Pressing **Save** again is safe, as the `PUT` replaces the whole month.
 - Changing the month or the year closes whatever alert is on screen, as it is about the month being left. A blocked change keeps the month and shows why.
 - Alerts have no timer, so the page closes the ones that stop being true: **Save** closes the previous one when it starts, and any local change closes the success message of the save. The Excel export closes nothing, as an error of the save still matters after it.
-- The one exception is the error of loading the selectable years: a change of month, **Retry** and **Save** close it too, although the years are still missing and the selector only has the one on screen. It is an accepted limit. The years are asked for again when the page mounts again.
+- The one exception is the error of loading the selectable years or the holidays: a change of month, **Retry** and **Save** close it too, although the years are still missing and the selector only has the one on screen, or the holiday cells are not blocked. It is an accepted limit. The years are asked for again when the page mounts again, and the holidays when the year changes or the page mounts again.
 
 Unavailable buttons use `aria-disabled` and the table inputs `readOnly`, not `disabled`, so they don't lose the focus. As a second line of defense, the server rejects a `PUT` with tasks of another month with a `400`.
 
@@ -309,9 +311,20 @@ One limit of the save is known:
 
 - **A save that timed out can still land late.** The server keeps processing it, so if the user changes something and saves again, the late `PUT` could overwrite the newer one. Closing that needs a version or timestamp of the month on the server ([#39](https://github.com/antonio06/time-tracker/issues/39)).
 
+## National holidays
+
+Spain's common national holidays are not a fixed rule: the BOE publishes them every year (Good Friday moves with Easter, and one that falls on a Sunday may not be in the common list), so they come from the server, with `GET /api/holidays?yearId=` (one list per year, in `server-mock/src/holidays.ts`). Regional and local holidays, and Maundy Thursday, are left out.
+
+- **Format.** A list of `"YYYY-MM-DD"` strings. The view model (`HolidaysVm`, in `src/common/model`) is a `Set` of those same strings, and `getDateKey` (`common/helpers/time-helpers.ts`) builds the key of a `Date` from its **local** date. The dates are never parsed with `new Date("2026-01-01")` or `toISOString`: they work in UTC, and in a time zone behind it they would give the day before.
+- **One check for both.** `isNonWorkingDay(date, holidays)` is `isWeekend` or `isHoliday`, so a holiday on a weekend counts once.
+- **Time tracker.** A holiday cell is `disabled`, like a weekend, and has its own color (`--color-holiday-background`, with the text of the other unavailable cells at 6.64:1) and `(holiday)` at the end of its name, e.g. `Hours for Task 3 on Thursday, January 1 (holiday)`. The hours that it already has are shown and counted in the totals, which don't know about holidays. The Excel does not mark them either, as it does not mark the weekends.
+- **Loading.** The holidays are asked for apart from the month, once per year, with their own `createLatestRequestTracker`. Without them, while they load or if that fails, the month can be edited and no cell is blocked for being a holiday: nothing is lost if one is typed in, unlike saving over a month that is not loaded. A failure shows an alert, and there is no **Retry** for it.
+- **Yearly summary.** The holidays are asked for together with the tasks of the year: the average divides by the working days, so without the holidays it would be wrong. If either fails, there is no summary, only the message and **Retry**. `getWorkingDaysInYear(year, holidays)` leaves out the weekends and the holidays, so 2025 and 2026 have 254 working days (261 from Monday to Friday, 7 of which are holidays).
+- **A year without a list.** The server answers `404` with `{ error }`, not an empty list: "no holidays" would be a wrong answer that nobody notices and it would change the average. The mock has the lists of 2025, 2026 and 2027, read from the BOE, and a new one has to be added when the BOE publishes it.
+
 ## Data model
 
-Defined once in `src/common/api/api-model.ts` and re-exported by the time tracker and the yearly summary.
+Defined once in `src/common/api/api-model.ts` and re-exported by the time tracker and the yearly summary. The holidays are a plain `string[]`, as the years are a `number[]`.
 
 ```typescript
 interface DashboardModel {
@@ -342,6 +355,7 @@ The mock server (`server-mock/`) runs on `http://localhost:3001` (or on `MOCK_PO
 | `PUT` | `/api/dashboard?userId=&monthId=&yearId=` | `DashboardModel[]` | `true` / `false`. Replaces all tasks of that month (creates, updates and deletes). `400` with `{ error }`, without changing anything, if the body is not a list or a task has a `monthId` or `yearId` different from the query |
 | `GET` | `/api/summary?userId=&yearId=` | — | `DashboardModel[]` with every task of that user and year, used by the yearly summary. `400` if `userId` or `yearId` is missing or not an integer |
 | `GET` | `/api/years?userId=` | — | `number[]` with the years of the year selector, in ascending order and without gaps: from the first year with tasks (the previous year at the latest) to the current year of the server's clock. `400` if `userId` is missing or not an integer |
+| `GET` | `/api/holidays?yearId=` | — | `string[]` with Spain's common national holidays of that year as `"YYYY-MM-DD"`, in ascending order. Only the lists of 2025, 2026 and 2027 exist: `404` with `{ error }` for any other year, and `400` if `yearId` is missing or not an integer |
 | `POST` | `/api/test/reset` | — | `true`. Puts the data back as it was when the server started (`user1` and his tasks, no other account). **It only exists when the server is started with `MOCK_ENABLE_RESET=true`**, and answers `404` otherwise |
 
 Two more environment variables, read when the server starts and unrelated to the simulation of delays and failures. Both are for the [end-to-end tests](#end-to-end-tests), which set them themselves:
@@ -379,16 +393,18 @@ Unit tests cover the pure logic of the app:
 | `time-tracker.business.spec.ts` | Day labels for the Excel export header, editing the hours of a day (duplicated, missing and out-of-month days), the status message of the month, when the month or the year can't be changed, when the page can't be left (while saving), when leaving it is stopped (also with unsaved changes), the alert of a save that failed or timed out, which hours are valid (no negative numbers) and the options of the year selector (the years of the server plus the one on screen) |
 | `load-status.component.spec.ts` | The status message stays in a live region in every state, and **Retry** is only offered after a failed load and with a retry action (rendered to a string with `react-dom/server`) |
 | `time-tracker.excel.spec.ts` | Excel workbook content and styles, file name and file download |
-| `time-tracker.mapper.spec.ts` | API model ⇄ view model mapping, also of the years |
-| `yearly-summary.business.spec.ts` | Status message of the year, working days of a year, year total (tasks of other years, invalid months and days outside the month are left out) and average hours per working day |
+| `time-tracker.mapper.spec.ts` | API model ⇄ view model mapping, also of the years and the holidays (a set of dates, empty if the response is not a list) |
+| `row-table.component.spec.ts` | A holiday cell is disabled, says "(holiday)" in its name, keeps its hours and has its own class, also when it falls on a weekend; a weekend is disabled without that; the other days stay enabled (rendered to a string with `react-dom/server`) |
+| `yearly-summary.business.spec.ts` | Status message of the year, working days of a year (without the weekends and the holidays, and a holiday on a weekend is not taken off twice), year total (tasks of other years, invalid months and days outside the month are left out, hours on a holiday count) and average hours per working day |
 | `summary-list.component.spec.ts` | Without a summary, a dash hidden from screen readers instead of each figure; a year with no hours still shows zeros; busy only while loading (rendered to a string with `react-dom/server`) |
-| `yearly-summary.mapper.spec.ts` | API model → view model mapping of the tasks of the year |
+| `yearly-summary.mapper.spec.ts` | API model → view model mapping of the tasks of the year and of the holidays |
 | `totals-helpers.spec.ts` | Totals per task, per day and per month, shared by the table and the Excel export |
-| `time-helpers.spec.ts` | Days of the month, day labels and weekend detection |
+| `time-helpers.spec.ts` | Days of the month, day labels, weekend detection, the key of a date (`YYYY-MM-DD`, from the local date) and the holidays: a holiday, and a non-working day (weekend or holiday, the same day counted once) |
 | `common-helpers.spec.ts` | Month names and hours formatting in `en-US` and `es-ES` (two decimals, half away from zero on the decimal value, no `-0.00`, no thousands separator), and that `formatHours` builds its formatter once, with the default locale of the runtime. `roundHours`: the same rounding rule as `formatHours` but returning a number, in any locale of the machine (no `-0`, no thousands separator) |
 | `request-helpers.spec.ts` | Latest-request tracker (`createLatestRequestTracker`): only the latest request counts, also when the responses arrive out of order, and invalidating the pending ones. `readJsonResponse`: an HTTP error becomes a rejection with the `error` of the body or the status. `isTimeoutError`: true for the reason of an `AbortSignal.timeout` that fired, false for a manual abort, a network or HTTP error and anything that is not an error |
 | `server-mock/src/validations.spec.ts` | The tasks of a `PUT` must belong to the month and the year of the query. A password needs at least 8 characters and to be a string. A password change needs both passwords, the right current one, checked first, and a new one long enough and different |
 | `server-mock/src/years.spec.ts` | Years that can be selected: without gaps, from the first one with tasks to the current one, always with the previous one |
+| `server-mock/src/holidays.spec.ts` | Holidays of a year: the ones of 2026 from issue #8, `undefined` (not an empty list) for a year without one, real dates of their own year in ascending order and without repeats, and a copy that can't change the list |
 | `server-mock/src/mock-data.spec.ts` | `getInitialWorkers`: `user1` with his tasks, the same data on every call, and a copy that nothing done to it can reach (what the reset of the end-to-end tests relies on) |
 | `alert.business.spec.ts` | ARIA role of an alert: `status` for a success message, `alert` for an error or a warning |
 | `alert.component.spec.ts` | Both live regions of `Alert` stay mounted and empty without a message, and the message goes into the one of its type. The close button has an accessible name, sits outside the regions and is only offered with a message (rendered to a string with `react-dom/server`) |
@@ -420,9 +436,9 @@ Nothing has to be started by hand. `playwright.config.ts` starts the mock on por
 |---|---|
 | `access.e2e.ts` | Login (valid, wrong and empty), create account (valid, passwords that do not match, password too short, existing user), protected routes without a user, the 404 page, logout and that Back does not bring the session back |
 | `change-password.e2e.ts` | A change after which only the new password works, a wrong current password, the rules of the form (nothing is sent), the current password as the new one, a second submit while the first is pending, and the confirmation of leaving the time tracker by the header link with unsaved changes |
-| `time-tracker.e2e.ts` | The tasks and totals of a month, month and year selectors, weekends disabled, totals recalculated while typing, rounding to two decimals when leaving a cell, the arrow keys, **Save** and persistence, adding and deleting a task, the warning of changing month or year with unsaved changes, the confirmation of leaving by the link, the logout and Back with unsaved changes, and the name of the Excel file |
-| `yearly-summary.e2e.ts` | Total and average of 2026 and 2025, a saved change (and not an unsaved one), and the way back keeping the year |
-| `loading-states.e2e.ts` | With `page.route`: a response that arrives after a newer month is ignored, also when it fails; nothing can be done while a month loads (and no `PUT` is sent); a month that failed to load stays blocked until **Retry**; while saving, the month, the link to the summary and the logout are blocked and a second **Save** is ignored; a rejected save keeps the changes |
+| `time-tracker.e2e.ts` | The tasks and totals of a month, month and year selectors, weekends disabled, national holidays disabled (with their hours still shown and counted, also on a weekend, and per year), totals recalculated while typing, rounding to two decimals when leaving a cell, the arrow keys, **Save** and persistence, adding and deleting a task, the warning of changing month or year with unsaved changes, the confirmation of leaving by the link, the logout and Back with unsaved changes, and the name of the Excel file |
+| `yearly-summary.e2e.ts` | Total and average of 2026 and 2025 (the average without the holidays), a saved change (and not an unsaved one), and the way back keeping the year |
+| `loading-states.e2e.ts` | With `page.route`: a response that arrives after a newer month is ignored, also when it fails; nothing can be done while a month loads (and no `PUT` is sent); a month that failed to load stays blocked until **Retry**; holidays that failed to load show an alert and do not block the month; while saving, the month, the link to the summary and the logout are blocked and a second **Save** is ignored; a rejected save keeps the changes |
 | `accessibility.e2e.ts` | [axe-core](https://github.com/dequelabs/axe-core) (WCAG 2.0, 2.1 and 2.2, levels A and AA) on the login (also with an error on screen), create account, time tracker, yearly summary, change password and the 404 page. An automatic check only finds part of the problems: it does not replace trying the pages with a keyboard and a screen reader |
 
 How they are written:
@@ -453,6 +469,7 @@ import { Header } from '@/common/components/header';
 - **Months are 1-based** (1 = January) everywhere in the app and the API, unlike JavaScript's `Date.getMonth()`, which returns 0–11.
 - **`dateId` is 0-based**: `dateId: 0` is the 1st of the month.
 - **New tasks** should have one `workedHours` entry per day. Use `createEmptyTrack(getDaysInMonth(month, year).length, month, year)`. The table and editing no longer depend on it: each row renders one cell per day of the month, and `updateTaskHoursByDay` creates the entry of a missing day.
+- **The holidays come from `GET /api/holidays`, as `"YYYY-MM-DD"` keys.** Never hardcode them, and never read a date from its string with `new Date("2026-01-01")` or `toISOString`: they are UTC, and in a time zone behind it they give the day before. Use `getDateKey`, which uses the local date, and `isNonWorkingDay` instead of checking `isWeekend` and the holidays apart.
 - **Task ids for new tasks are generated on the client** (`Date.now() + Math.random()`). That's fine for the mock, but a real backend should assign ids when saving.
 - **The output of `formatHours` depends on the machine**: it uses the default locale of the runtime (the browser's, in the app), so `1.5` is `1.50` or `1,50`. Specs must not compare it with a fixed string: use `createHoursFormatter('en-US')` or `createHoursFormatter('es-ES')`.
 - **Searching with `rg` from Git Bash on Windows can silently find nothing.** `rg` is a native `.exe`, and MSYS turns arguments that start with `/` or `@/` into Windows paths before passing them: `rg "@/common/api" src` actually searches for `@C:/Program Files/Git/common/api`, so it finds nothing and reports no error. Prefix the command with `MSYS_NO_PATHCONV=1` (or use your editor's search). Arguments that only contain a slash, like `src/pages` or `from '@/pages`, are not converted.
@@ -469,14 +486,33 @@ import { Header } from '@/common/components/header';
 
 The full description of each item is in its GitHub issue. This list only has one line per open issue.
 
-- [ ] Block Spain's national holidays like weekends ([#8](https://github.com/antonio06/time-tracker/issues/8))
 - [ ] Add sessions and protect the API ([#4](https://github.com/antonio06/time-tracker/issues/4))
 - [ ] A save that timed out can still reach the server after a newer one ([#39](https://github.com/antonio06/time-tracker/issues/39))
 - [ ] Recover a forgotten password with a temporary key sent by email ([#45](https://github.com/antonio06/time-tracker/issues/45))
+- [ ] The first end-to-end run on a cold machine times out and has to be repeated ([#50](https://github.com/antonio06/time-tracker/issues/50))
 
 ## Work log
 
 ### 2026-12-22
+- Spain's national holidays are blocked like the weekends (`feat/national-holidays`, [#8](https://github.com/antonio06/time-tracker/issues/8)). The table disables them with their own color, and the yearly average leaves them out. How it works is in [National holidays](#national-holidays).
+  - **Decisions** (Antonio): the Excel does not mark holidays, as it does not mark weekends; and a year without a list is a `404` with `{ error }`, not an empty list. Mine, approved with the plan: the dates go as `"YYYY-MM-DD"` strings, the view model is a `Set` of them in `common/model`, the holidays of the time tracker load apart from the month (like the years) and the ones of the summary load with its tasks, and the name of a holiday cell ends in "(holiday)", also on a weekend.
+  - **Server.** `GET /api/holidays?yearId=` (`holidays.ts`, `index.ts`, `routes.ts`): `400` if `yearId` is missing or not an integer, `404` for a year without a list. `holidays.spec.ts` (4).
+  - **Lists.** 2026 is the one of the issue, and Antonio checked it against the BOE (BOE-A-2025-21667, Resolución de 17 de octubre de 2025). 2025 (BOE-A-2024-21316) and 2027 (BOE-A-2026-21254) were read from the text of the BOE by a subagent, twice, and the second reading, which asked for the rows as they are in the annex, agreed with the first. The annex is flattened text, so which community has which code is uncertain for a few rows, but the national rows do not depend on that. Maundy Thursday is left out, as in the list of 2026.
+  - **Sundays.** The annexes of 2025 and 2027 have no row for the national holidays that fall on a Sunday (October 12, 2025 and August 15, 2027), only a "Lunes siguiente" one for some communities. The list of 2026 does have November 1, which is a Sunday, and leaves out December 6, which also is, and that is what the BOE of 2026 says: there is no fixed rule for the holidays that fall on a Sunday, so each list copies the annex of its year. A first comment in `holidays.ts` said that a Sunday holiday is left out, which was wrong for 2026, and it was corrected. It changes nothing for the average or for what can be edited, as a Sunday is blocked anyway: only the color and the "(holiday)" of that one cell. It is the one that shows in the default month of the mock.
+  - **Helpers.** `getDateKey`, `isHoliday` and `isNonWorkingDay` in `time-helpers.ts`, with 10 tests. `isWeekend` stays. The totals did not change: the hours of a holiday already counted, as those of a weekend do.
+  - **Table.** `holidays` goes from the page through `TimeTable` and `BodyTable` to `RowTable`, which disables the cell with `isNonWorkingDay`, adds "(holiday)" to its name and a class to the `<td>`. `--color-holiday-background` is `#ffe69c`: the text of the other unavailable cells, `#495057`, has 6.64:1 on it (WCAG formula, computed with a one-line script; the first color I tried, `#fff3cd`, was 7.38:1 but only 1.11:1 against the white of the weekends). `row-table.component.spec.ts` (7).
+  - **Time tracker page.** A second effect, by year, with its own `createLatestRequestTracker`, like the one of the years. A failure shows "Error loading holidays: …" and blocks nothing.
+  - **Yearly summary.** `Promise.all` of the tasks and the holidays: if either fails, there is no summary and **Retry** reloads both. 2025 and 2026 go from 261 to 254 working days, so the averages change from 7.42 and 7.12 to **7.62 and 7.32**, and after the edit of the end-to-end test from 7.13 to 7.33. They were computed with a read-only script over `mock-data.ts` and `holidays.ts` that also gives the old figures: the ones it gave for before matched the old tests.
+  - **Limits.** While the holidays load, or if that fails, their cells can be edited, and there is no **Retry** for them: they are asked for again when the year changes or the page mounts again. A change of month, **Retry** and **Save** close their error alert, like the one of the years. The holiday is shown by its color and its name, with no other visual mark. Only the common national ones, with no names. The mock needs a new list when the BOE publishes it, or the year gets a `404`: 2028 will, and the selector will offer it from January 1, 2028.
+  - **Tests.** 28 files and 232 unit tests (before, 26 and 202). The page has no component test, so the effect of the holidays is only covered by the end-to-end tests.
+  - **End-to-end.** Updated: the figures of the summary, the weekend test (it uses November 8, as November 1 is now a holiday), and 4 new tests: a holiday keeps its hours and its total, a holiday on a weekend, the holidays of the selected year, and a failure of the holidays that does not block the month. Antonio ran them (Claude does not start servers): **59 of 59** (before, 55), on the second run. The first one failed because of the cold start that he gets on his machine every time (see the known limit of 2026-12-18); which test failed was not recorded. Antonio asked to record that cold start as an issue, with a warm-up in a `globalSetup` as the proposal and no higher timeouts: [#50](https://github.com/antonio06/time-tracker/issues/50). The cause is not found yet, only what the 30 seconds of the first test include.
+  - **Browser.** Antonio checked it in Chrome.
+    - January 2026: the 1st is disabled, with the tint and its 4,5, Friday the 2nd can be edited and the total stays at 115,00.
+    - December 2026: the 8th and the 25th are blocked.
+    - Yearly summary of 2026: 1859,20 and 7,32.
+    - With `/api/holidays` blocked in DevTools, "Error loading holidays" shows, and the month loads and can be edited.
+    - Not checked by hand: the yearly summary of 2025, changing the year quickly with `MOCK_MAX_DELAY_MS` (the page has no component test, so that effect has no test at all) and a screen reader.
+  - Checks: `npm run lint`, `npm run test:run`, `npm run build` and `npm run typecheck:api-server` pass, and so does `npm run test:e2e` (59 of 59, see above).
 - Updated the README screenshot again (`docs/update-readme-screenshot`; no code changes). The new one shows the current app, with the "Change password" link in the header. It replaces `docs/image.png` with the same path and name, so the README link did not change.
 
 ### 2026-12-21

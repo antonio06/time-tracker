@@ -10,6 +10,7 @@ import {
   openTimeTracker,
   saveButton,
   selectMonth,
+  selectYear,
   successAlert,
   taskTotal,
 } from './support/helpers';
@@ -187,6 +188,29 @@ test.describe('Loading and saving states', () => {
     await expectPeriodLoaded(page, 'January 2026');
     await expect(taskTotal(page, 'Task 3')).toHaveText('115.00');
     await expect(visibleAlerts(page)).toHaveCount(0);
+  });
+
+  test('Should warn that the holidays failed to load without blocking the month', async ({ page }) => {
+    // Arrange
+    // The holidays are loaded apart from the month, and nothing is lost if a holiday cell is typed in
+    await page.route((url) => url.pathname === '/api/holidays' && url.searchParams.get('yearId') === '2025', failWithServerError);
+
+    // Act
+    await selectYear(page, 2025);
+
+    // Assert
+    await expectPeriodLoaded(page, 'November 2025');
+    await expect(errorAlert(page, 'Error loading holidays')).toBeVisible();
+    await expect(saveButton(page)).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(addTaskButton(page)).not.toHaveAttribute('aria-disabled', 'true');
+
+    // Act
+    await selectMonth(page, 'January');
+
+    // Assert
+    // Without the holidays nothing is blocked for being one: January 1, 2025 would be a holiday
+    await expectPeriodLoaded(page, 'January 2025');
+    await expect(hoursInput(page, 'Development', 'Wednesday, January 1')).toBeEnabled();
   });
 
   test('Should not let the page be left or changed while it is saving', async ({ page }) => {

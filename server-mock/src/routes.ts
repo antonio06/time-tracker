@@ -5,6 +5,7 @@ interface Route {
 	baseUrl: string;
 	summary: string;
 	years: string;
+	holidays: string;
 	reset: string;
 }
 
@@ -15,5 +16,6 @@ export const routes: Route = {
 	baseUrl: "/api/dashboard",
 	summary: "/api/summary",
 	years: "/api/years",
+	holidays: "/api/holidays",
 	reset: "/api/test/reset",
 };

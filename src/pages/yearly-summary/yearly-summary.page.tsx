@@ -7,7 +7,7 @@ import { switchRoutes } from '@/core/router';
 import { SummaryList } from './components';
 import * as vm from './yearly-summary.vm';
 import * as api from './api';
-import { mapTaskListToVm } from './yearly-summary.mapper';
+import { mapTaskListToVm, mapHolidaysToVm } from './yearly-summary.mapper';
 import { getSummaryStatusMessage, getYearlySummary } from './yearly-summary.business';
 import classes from './yearly-summary.module.css';
 
@@ -20,9 +20,11 @@ export const YearlySummaryPage: React.FC = () => {
   const { user } = useUserContext();
 
   const loadSummary = React.useCallback(() => {
-    api.getYearTaskList(year, user.id).then((result) => {
-      const trackerList = mapTaskListToVm(result);
-      setSummary(getYearlySummary(trackerList, year));
+    // Together with the tasks: the average divides by the working days, so without the holidays the figure
+    // would be wrong. If either request fails, there is no summary
+    Promise.all([api.getYearTaskList(year, user.id), api.getHolidays(year)]).then(([taskList, holidays]) => {
+      const trackerList = mapTaskListToVm(taskList);
+      setSummary(getYearlySummary(trackerList, year, mapHolidaysToVm(holidays)));
       setStatus('ready');
     }).catch((error) => {
       setStatus('error');

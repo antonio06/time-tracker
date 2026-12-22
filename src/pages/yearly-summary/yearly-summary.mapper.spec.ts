@@ -1,8 +1,34 @@
 import * as model from './api/api-model';
 import * as vm from '@/common/model';
-import { mapTaskListToVm } from './yearly-summary.mapper';
+import { mapTaskListToVm, mapHolidaysToVm } from './yearly-summary.mapper';
 
 describe('yearly summary mapper specs', () => {
+  describe('mapHolidaysToVm', () => {
+    it('Should return the dates of the server as a set', () => {
+      // Arrange
+      const holidays = ['2026-01-01', '2026-12-25'];
+
+      // Act
+      const result = mapHolidaysToVm(holidays);
+
+      // Assert
+      expect([...result]).toEqual(['2026-01-01', '2026-12-25']);
+      expect(result.has('2026-12-25')).toBe(true);
+      expect(result.has('2026-12-26')).toBe(false);
+    });
+
+    it('Should return an empty set when the response is not a list', () => {
+      // Arrange
+      const holidays = null as unknown as string[];
+
+      // Act
+      const result = mapHolidaysToVm(holidays);
+
+      // Assert
+      expect(result.size).toBe(0);
+    });
+  });
+
   describe('mapTaskListToVm', () => {
     it('Should return an empty array when feed an empty array', () => {
       // Arrange

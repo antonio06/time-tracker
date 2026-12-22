@@ -61,9 +61,53 @@ test.describe('Time tracker', () => {
     // Act
 
     // Assert
-    await expect(hoursInput(page, 'Task 2', 'Sunday, November 1')).toBeDisabled();
+    // Not the 1st: it is a holiday too, and its name says so
+    await expect(hoursInput(page, 'Task 2', 'Sunday, November 8')).toBeDisabled();
     await expect(hoursInput(page, 'Task 2', 'Saturday, November 7')).toBeDisabled();
     await expect(hoursInput(page, 'Task 2', MONDAY)).toBeEnabled();
+  });
+
+  test('Should not let the hours of a national holiday be edited, and still show and count them', async ({ page }) => {
+    // Arrange
+    // January 1, 2026 is a Thursday and a holiday: Task 3 has 4.5 hours that day, which are part of its 115.00
+    await selectMonth(page, 'January');
+    await expectPeriodLoaded(page, 'January 2026');
+
+    // Act
+
+    // Assert
+    // The name says that it is a holiday once the holidays have arrived, and they are loaded apart from the month
+    const holiday = hoursInput(page, 'Task 3', 'Thursday, January 1 (holiday)');
+    await expect(holiday).toBeDisabled();
+    await expect(holiday).toHaveValue('4.5');
+    await expect(hoursInput(page, 'Task 3', 'Friday, January 2')).toBeEnabled();
+    await expect(taskTotal(page, 'Task 3')).toHaveText('115.00');
+    await expect(monthTotal(page)).toHaveText('115.00');
+  });
+
+  test('Should call a holiday that falls on a weekend a holiday', async ({ page }) => {
+    // Arrange
+
+    // Act
+
+    // Assert
+    // November 1, 2026 is a Sunday and a holiday
+    await expect(hoursInput(page, 'Task 2', 'Sunday, November 1 (holiday)')).toBeDisabled();
+  });
+
+  test('Should use the holidays of the year that is selected', async ({ page }) => {
+    // Arrange
+    await selectMonth(page, 'January');
+    await expectPeriodLoaded(page, 'January 2026');
+
+    // Act
+    await selectYear(page, 2025);
+
+    // Assert
+    // January 1, 2025 is a Wednesday and a holiday, and the 2nd is not
+    await expectPeriodLoaded(page, 'January 2025');
+    await expect(hoursInput(page, 'Development', 'Wednesday, January 1 (holiday)')).toBeDisabled();
+    await expect(hoursInput(page, 'Development', 'Thursday, January 2')).toBeEnabled();
   });
 
   test('Should show the tasks and the totals of the month that is selected', async ({ page }) => {

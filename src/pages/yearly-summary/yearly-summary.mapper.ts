@@ -12,6 +12,11 @@ export const mapTaskListToVm = (data: model.DashboardModel[]): vm.DashboardVm[] 
   })) : [];
 };
 
+// The dates of the server are already the keys of the view model ("YYYY-MM-DD", see getDateKey)
+export const mapHolidaysToVm = (holidays: string[]): vm.HolidaysVm => (
+  new Set(Array.isArray(holidays) ? holidays : [])
+);
+
 const mapWorkedHoursToVm = (workedHours: model.WorkedHoursModel[]): vm.WorkedHoursVm[] => {
   return Array.isArray(workedHours) ? workedHours.map(wh => ({
     value: wh.value,

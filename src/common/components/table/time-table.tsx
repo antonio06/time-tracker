@@ -8,6 +8,8 @@ import classes from './table.module.css';
 
 interface Props {
   trackerList: vm.DashboardVm[];
+  // The national holidays of the year on screen. The hours of those days can't be edited, like the weekends
+  holidays: vm.HolidaysVm;
   onInputValueNumberChange: (taskId: number, dateId: number, newValue: number) => void;
   onInputValueStringChange: (taskId: number, newValue: string) => void;
   onDeleteTask: (taskId: number) => void;
@@ -17,7 +19,7 @@ interface Props {
   isBusy: boolean;
 }
 
-export const TimeTable: React.FC<Props> = ({ trackerList, onInputValueNumberChange: onInputChange, onInputValueStringChange, onDeleteTask, isReadOnly, isBusy }) => {
+export const TimeTable: React.FC<Props> = ({ trackerList, holidays, onInputValueNumberChange: onInputChange, onInputValueStringChange, onDeleteTask, isReadOnly, isBusy }) => {
   const { month, year } = useTimeContext();
   const days = getDaysInMonth(month, year);
 
@@ -25,7 +27,7 @@ export const TimeTable: React.FC<Props> = ({ trackerList, onInputValueNumberChan
     <div className={classes.tableWrapper}>
       <table className={classes.table} aria-busy={isBusy}>
         <HeadTable days={days} />
-        <BodyTable trackList={trackerList} days={days} onInputValueNumberChange={onInputChange} onInputValueStringChange={onInputValueStringChange} onDeleteTask={onDeleteTask} isReadOnly={isReadOnly} />
+        <BodyTable trackList={trackerList} days={days} holidays={holidays} onInputValueNumberChange={onInputChange} onInputValueStringChange={onInputValueStringChange} onDeleteTask={onDeleteTask} isReadOnly={isReadOnly} />
       </table>
     </div>
   )
