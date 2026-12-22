@@ -494,6 +494,7 @@ The full description of each item is in its GitHub issue. This list only has one
 ## Work log
 
 ### 2026-12-22
+- Updated the README screenshot once more (`docs/readme-screenshot-holidays`; no code changes). The new one shows November 2026 with the national holiday of the 1st in its own color. It replaces `docs/image.png` with the same path and name, so the README link did not change.
 - Spain's national holidays are blocked like the weekends (`feat/national-holidays`, [#8](https://github.com/antonio06/time-tracker/issues/8)). The table disables them with their own color, and the yearly average leaves them out. How it works is in [National holidays](#national-holidays).
   - **Decisions** (Antonio): the Excel does not mark holidays, as it does not mark weekends; and a year without a list is a `404` with `{ error }`, not an empty list. Mine, approved with the plan: the dates go as `"YYYY-MM-DD"` strings, the view model is a `Set` of them in `common/model`, the holidays of the time tracker load apart from the month (like the years) and the ones of the summary load with its tasks, and the name of a holiday cell ends in "(holiday)", also on a weekend.
   - **Server.** `GET /api/holidays?yearId=` (`holidays.ts`, `index.ts`, `routes.ts`): `400` if `yearId` is missing or not an integer, `404` for a year without a list. `holidays.spec.ts` (4).
