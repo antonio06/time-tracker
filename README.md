@@ -476,6 +476,9 @@ The full description of each item is in its GitHub issue. This list only has one
 
 ## Work log
 
+### 2026-12-22
+- Updated the README screenshot again (`docs/update-readme-screenshot`; no code changes). The new one shows the current app, with the "Change password" link in the header. It replaces `docs/image.png` with the same path and name, so the README link did not change.
+
 ### 2026-12-21
 - Updated the development dependencies that `npm audit` reported as vulnerable, and accepted what is left in the chain of `exceljs` (`fix/npm-audit-vulnerabilities`, [#42](https://github.com/antonio06/time-tracker/issues/42)). `npm audit` goes from 19 vulnerable packages to `exceljs`, `unzipper` and `uuid`. No code changes.
   - **Decisions** (Antonio): a narrow update instead of `npm audit fix`; accept the rest, explained in [Gotchas](#gotchas); and keep `rolldown` 1.2.19 with its six lockfile entries.
