@@ -9,6 +9,7 @@ import { mapWorkerToUser } from './mappers';
 import { maxDelayMs, failRate, saveDelayMs, randomDelay, randomFailure, delaySave, logSimulation } from './simulation';
 import { getPasswordChangeError, isDashboardOfPeriod, isPasswordChange, isPasswordLongEnough, MIN_PASSWORD_LENGTH } from './validations';
 import { getUserYears } from './years';
+import { getHolidays } from './holidays';
 
 let workerDataListCopy: model.Worker[] = getInitialWorkers();
 
@@ -100,6 +101,23 @@ app.get(routes.years, (context) => {
 
   const dashboard = workerDataListCopy.filter(user => user.id === userId).flatMap(user => user.dashboard);
   return context.json(getUserYears(dashboard, new Date().getFullYear()));
+});
+
+// Spain's national holidays of a year, as "YYYY-MM-DD". A year without a list is a 404, not an empty
+// list: "no holidays" would be a wrong answer that nobody notices, and it would change the yearly average
+app.get(routes.holidays, (context) => {
+  const yearIdParam = context.req.query('yearId');
+  const yearId = Number(yearIdParam);
+
+  if (!yearIdParam || !Number.isInteger(yearId)) {
+    return context.json({ error: 'yearId is required' }, 400);
+  }
+
+  const holidays = getHolidays(yearId);
+  if (!holidays) {
+    return context.json({ error: `No holidays published for ${yearId}` }, 404);
+  }
+  return context.json(holidays);
 });
 
 app.post(routes.createAccount, async (context) => {

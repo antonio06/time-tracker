@@ -1,12 +1,20 @@
 import * as server from './api-model';
-import { getTrackerListMock, saveDashboardMock, getYearsMock } from './api-mock';
-import { getTrackerListReal, saveDashboardReal, getYearsReal } from './api-real';
+import { getTrackerListMock, saveDashboardMock, getYearsMock, getHolidaysMock } from './api-mock';
+import { getTrackerListReal, saveDashboardReal, getYearsReal, getHolidaysReal } from './api-real';
 
 export const getYears = async (userId: number): Promise<number[]> => {
   if (import.meta.env.VITE_IS_MOCK === 'true') {
     return getYearsMock(userId);
   } else {
     return getYearsReal(userId);
+  }
+}
+
+export const getHolidays = async (yearId: number): Promise<string[]> => {
+  if (import.meta.env.VITE_IS_MOCK === 'true') {
+    return getHolidaysMock(yearId);
+  } else {
+    return getHolidaysReal(yearId);
   }
 }
 

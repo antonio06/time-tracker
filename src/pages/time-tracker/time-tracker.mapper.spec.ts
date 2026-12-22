@@ -1,8 +1,34 @@
 import * as model from './api/api-model';
 import * as vm from '@/common/model';
-import { mapToVm, createEmptyTrack, mapYearsToVm } from './time-tracker.mapper';
+import { mapToVm, createEmptyTrack, mapYearsToVm, mapHolidaysToVm } from './time-tracker.mapper';
 
 describe('time tracker mapper specs', () => {
+  describe('mapHolidaysToVm', () => {
+    it('Should return the dates of the server as a set', () => {
+      // Arrange
+      const holidays = ['2026-01-01', '2026-12-25'];
+
+      // Act
+      const result = mapHolidaysToVm(holidays);
+
+      // Assert
+      expect([...result]).toEqual(['2026-01-01', '2026-12-25']);
+      expect(result.has('2026-01-01')).toBe(true);
+      expect(result.has('2026-01-02')).toBe(false);
+    });
+
+    it('Should return an empty set when the response is not a list', () => {
+      // Arrange
+      const holidays = null as unknown as string[];
+
+      // Act
+      const result = mapHolidaysToVm(holidays);
+
+      // Assert
+      expect(result.size).toBe(0);
+    });
+  });
+
   describe('mapYearsToVm', () => {
     it('Should return a copy of the years of the server', () => {
       // Arrange

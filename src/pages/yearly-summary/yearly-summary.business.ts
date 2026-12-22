@@ -1,5 +1,5 @@
 import * as vm from '@/common/model';
-import { getDaysInMonth, getTaskTotal, isWeekend } from '@/common/helpers';
+import { getDaysInMonth, getTaskTotal, isNonWorkingDay } from '@/common/helpers';
 import type { LoadStatus } from '@/common/components/load-status';
 import type { YearlySummaryVm } from './yearly-summary.vm';
 
@@ -18,11 +18,12 @@ const MONTHS_OF_YEAR = Array.from({ length: 12 }, (_, index) => index + 1);
 // Months are 1-based. getDaysInMonth(13, year) would return the days of January of the next year
 const isMonthOfYear = (monthId: number): boolean => Number.isInteger(monthId) && monthId >= 1 && monthId <= 12;
 
-// Monday to Friday of the whole year. Bank holidays are not taken into account
-export const getWorkingDaysInYear = (year: number): number => (
+// Monday to Friday of the whole year, without the national holidays. A holiday that falls on a weekend is
+// already left out, so it is not taken off twice
+export const getWorkingDaysInYear = (year: number, holidays: vm.HolidaysVm): number => (
   MONTHS_OF_YEAR
     .flatMap((month) => getDaysInMonth(month, year))
-    .filter((day) => !isWeekend(day))
+    .filter((day) => !isNonWorkingDay(day, holidays))
     .length
 );
 
@@ -33,10 +34,11 @@ export const getYearTotal = (trackerList: vm.DashboardVm[], year: number): numbe
     .reduce((total, tracker) => total + getTaskTotal(tracker, getDaysInMonth(tracker.monthId, year).length), 0) : 0
 );
 
-// The average is the year total divided by the working days of the whole year
-export const getYearlySummary = (trackerList: vm.DashboardVm[], year: number): YearlySummaryVm => {
+// The average is the year total divided by the working days of the whole year, holidays left out. The hours
+// worked on a weekend or a holiday still count in the total
+export const getYearlySummary = (trackerList: vm.DashboardVm[], year: number, holidays: vm.HolidaysVm): YearlySummaryVm => {
   const totalWorkHoursByYear = getYearTotal(trackerList, year);
-  const workingDays = getWorkingDaysInYear(year);
+  const workingDays = getWorkingDaysInYear(year, holidays);
 
   return {
     totalWorkHoursByYear,

@@ -76,6 +76,7 @@
   --color-link: #0065d2;          /* links on white */
   --color-disabled-background: #e2e5e9; /* unavailable buttons */
   --color-disabled-text: #495057;       /* unavailable buttons and read-only cells */
+  --color-holiday-background: #ffe69c;  /* cells of the national holidays, with --color-disabled-text on top (6.64:1) */
 }
 
 /* http://meyerweb.com/eric/tools/css/reset/

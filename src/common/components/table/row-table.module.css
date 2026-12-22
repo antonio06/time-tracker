@@ -35,6 +35,17 @@
   background-color: white;
 }
 
+/* A national holiday: the whole cell is tinted, so it can't be mistaken for a weekend. It goes after the rule
+   above, which has the same specificity, so the input shows the tint of its cell instead of white */
+.holiday {
+  background-color: var(--color-holiday-background);
+}
+
+.holiday input:disabled {
+  background-color: transparent;
+  color: var(--color-disabled-text);
+}
+
 .cell input::-webkit-outer-spin-button,
 .cell input::-webkit-inner-spin-button {
   outline: none;
