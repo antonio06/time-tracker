@@ -7,37 +7,50 @@ import type { MiddlewareHandler } from 'hono';
 //   MOCK_FAIL_RATE:     probability (0 to 1) that GET /api/dashboard fails
 //   MOCK_SAVE_DELAY_MS: PUT /api/dashboard waits exactly this long before it is handled, so the
 //                       data changes at the end of the wait and a GET sent meanwhile sees the old month
+export interface Simulation {
+  maxDelayMs: number;
+  failRate: number;
+  saveDelayMs: number;
+}
+
+// Everything off. What createApp() uses unless it is told otherwise, so the tests don't
+// inherit the variables that were left in the terminal
+export const noSimulation: Simulation = { maxDelayMs: 0, failRate: 0, saveDelayMs: 0 };
+
 const readPositiveNumber = (value: string | undefined): number => {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 };
 
-export const maxDelayMs = readPositiveNumber(process.env.MOCK_MAX_DELAY_MS);
-export const failRate = Math.min(readPositiveNumber(process.env.MOCK_FAIL_RATE), 1);
-export const saveDelayMs = readPositiveNumber(process.env.MOCK_SAVE_DELAY_MS);
+// Takes the variables as a parameter instead of reading process.env, so it can be tested with any of them
+export const readSimulation = (env: Record<string, string | undefined>): Simulation => ({
+  maxDelayMs: readPositiveNumber(env.MOCK_MAX_DELAY_MS),
+  failRate: Math.min(readPositiveNumber(env.MOCK_FAIL_RATE), 1),
+  saveDelayMs: readPositiveNumber(env.MOCK_SAVE_DELAY_MS),
+});
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-export const randomDelay: MiddlewareHandler = async (_context, next) => {
+export const createRandomDelay = (maxDelayMs: number): MiddlewareHandler => async (_context, next) => {
   await sleep(Math.round(Math.random() * maxDelayMs));
   await next();
 };
 
 // Fails like a real API would: an error status with a JSON body
-export const randomFailure: MiddlewareHandler = async (context, next) => {
+export const createRandomFailure = (failRate: number): MiddlewareHandler => async (context, next) => {
   if (Math.random() < failRate) {
     return context.json({ error: 'Simulated failure' }, 500);
   }
   await next();
 };
 
-// Fixed, unlike randomDelay: a slow PUT with a fast GET is what reproduces a save that is still pending
-export const delaySave: MiddlewareHandler = async (_context, next) => {
+// Fixed, unlike the random delay: a slow PUT with a fast GET is what reproduces a save that is still pending
+export const createDelaySave = (saveDelayMs: number): MiddlewareHandler => async (_context, next) => {
   await sleep(saveDelayMs);
   await next();
 };
 
-export const logSimulation = (): void => {
+export const logSimulation = ({ maxDelayMs, failRate, saveDelayMs }: Simulation): void => {
   if (maxDelayMs > 0) {
     console.log(`Simulating a random delay of 0 to ${maxDelayMs} ms on every request (MOCK_MAX_DELAY_MS)`);
   }
