@@ -41,7 +41,7 @@ Then show a short plan (list of files to create or modify) and wait for approval
 ## 4. Mock server (only if there is an API)
 - `server-mock/src/routes.ts`: add the route
 - `server-mock/src/api-model.ts`: add the types
-- `server-mock/src/index.ts`: add the handler (validate input, return 400/409 like `create-account`)
+- `server-mock/src/app.ts`: add the handler inside `createApp()` (validate input, return 400/409 like `create-account`), and its tests in `app.spec.ts`
 
 ## 5. Verify
 Run and fix until all pass:

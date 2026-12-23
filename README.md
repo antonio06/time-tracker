@@ -134,11 +134,11 @@ To check the pending save, set `MOCK_SAVE_DELAY_MS`, change an hour and press **
 |---|---|
 | `npm run dev` | Start the development server at `http://localhost:5173` |
 | `npm run dev:all` | Start the frontend (`dev`) and the mock API (`start:api-server`) at once, using `concurrently` |
-| `npm run build` | Type-check and build for production |
+| `npm run build` | Type-check and build for production. It needs the dependencies of `server-mock` installed, as the specs of the mock import `hono` |
 | `npm run preview` | Preview the production build locally |
 | `npm run lint` | Run ESLint |
 | `npm run test` | Run unit tests with Vitest (watch mode) |
-| `npm run test:run` | Run unit tests once (e.g. for CI). Wraps `vitest run` and normalizes the drive letter of the cwd to uppercase, because on Windows a lowercase one (`d:\`) makes Vitest fail |
+| `npm run test:run` | Run unit tests once (e.g. for CI). Wraps `vitest run` and normalizes the drive letter of the cwd to uppercase, because on Windows a lowercase one (`d:\`) makes Vitest fail. It needs the dependencies of `server-mock` installed, as the specs of the mock import `hono` |
 | `npm run test:e2e` | Run the end-to-end tests with Playwright, in Chromium. It builds the app and starts the mock on its own ports (4173 and 3101), so it does not interfere with `dev:all`. See [End-to-end tests](#end-to-end-tests) |
 | `npm run start:api-server` | Start the mock API server (`server-mock/`) |
 | `npm run typecheck:api-server` | Type-check the mock API with `server-mock/tsconfig.json`. It needs the dependencies of `server-mock` installed |
@@ -164,7 +164,8 @@ The workflow only reports the result. Blocking the merge is a repository setting
 ├── playwright.config.ts          # Starts the mock and the built app, and fixes the locale
 ├── server-mock/                  # Mock API (Hono, in-memory data)
 │   ├── src/
-│   │   ├── index.ts              # Endpoints
+│   │   ├── index.ts              # Starts the server: the port and the options of the app
+│   │   ├── app.ts                # `createApp()`: the endpoints, with their own data on every call
 │   │   ├── mock-data.ts          # Initial data (user1) and a fresh copy of it
 │   │   ├── api-model.ts
 │   │   ├── mappers.ts
@@ -172,7 +173,7 @@ The workflow only reports the result. Blocking the merge is a repository setting
 │   │   ├── validations.ts        # Checks of the request bodies
 │   │   ├── years.ts              # Years that can be selected
 │   │   ├── holidays.ts           # Spain's national holidays, one list per year (from the BOE)
-│   │   └── simulation.ts         # Optional random delay and failures (off by default)
+│   │   └── simulation.ts         # Optional random delay and failures (off by default), read from the environment
 │   └── tsconfig.json             # Type-check of the mock, without its specs
 └── src/
     ├── common/
@@ -402,6 +403,8 @@ Unit tests cover the pure logic of the app:
 | `time-helpers.spec.ts` | Days of the month, day labels, weekend detection, the key of a date (`YYYY-MM-DD`, from the local date) and the holidays: a holiday, and a non-working day (weekend or holiday, the same day counted once) |
 | `common-helpers.spec.ts` | Month names and hours formatting in `en-US` and `es-ES` (two decimals, half away from zero on the decimal value, no `-0.00`, no thousands separator), and that `formatHours` builds its formatter once, with the default locale of the runtime. `roundHours`: the same rounding rule as `formatHours` but returning a number, in any locale of the machine (no `-0`, no thousands separator) |
 | `request-helpers.spec.ts` | Latest-request tracker (`createLatestRequestTracker`): only the latest request counts, also when the responses arrive out of order, and invalidating the pending ones. `readJsonResponse`: an HTTP error becomes a rejection with the `error` of the body or the status. `isTimeoutError`: true for the reason of an `AbortSignal.timeout` that fired, false for a manual abort, a network or HTTP error and anything that is not an error |
+| `server-mock/src/app.spec.ts` | The endpoints of the mock, called in memory with `app.request()` (no port is opened): login, create account, dashboard (`GET`, `PUT` and its `400`), summary, years, holidays (and the `404` of a year without a list), change password and the reset, which only exists when enabled. Also that every `createApp()` has its own data, and the simulation: the failure of `GET /api/dashboard`, the pending `PUT` that leaves the old month visible, and the delay that does not reach the preflight (with fake timers) |
+| `server-mock/src/simulation.spec.ts` | `readSimulation`: everything off without variables, a value that is not a number or is 0 or less leaves it off, a failure rate above 1 counts as 1, and it does not read `process.env` on its own |
 | `server-mock/src/validations.spec.ts` | The tasks of a `PUT` must belong to the month and the year of the query. A password needs at least 8 characters and to be a string. A password change needs both passwords, the right current one, checked first, and a new one long enough and different |
 | `server-mock/src/years.spec.ts` | Years that can be selected: without gaps, from the first one with tasks to the current one, always with the previous one |
 | `server-mock/src/holidays.spec.ts` | Holidays of a year: the ones of 2026 from issue #8, `undefined` (not an empty list) for a year without one, real dates of their own year in ascending order and without repeats, and a copy that can't change the list |
@@ -492,6 +495,18 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] The first end-to-end run on a cold machine times out and has to be repeated ([#50](https://github.com/antonio06/time-tracker/issues/50))
 
 ## Work log
+
+### 2026-12-23
+- The mock exports `createApp()` (`refactor/mock-create-app`), part 0 of [#4](https://github.com/antonio06/time-tracker/issues/4). It changes nothing for the user: it only lets the endpoints be tested in memory, with `app.request()` and no port, which the next parts (sessions and a protected API) need to test "no session → 401" per endpoint. [#4](https://github.com/antonio06/time-tracker/issues/4) stays open and its Backlog line stays.
+  - **Plan for #4**, agreed with Antonio: 0, this refactor; 1, sessions with an `HttpOnly` cookie, `GET /api/me`, `POST /api/logout`, the Vite proxy and recovering the session on reload; 2, the API requires the session and the `userId` comes from it; 3, a `401` goes to the login, with a decision for the unsaved changes. Part 3 is not optional: redirecting on any `401` would otherwise drop them. Sessions will optionally expire with `MOCK_SESSION_TTL_MS`, off by default. Removing `cors()` goes in part 1, once the proxy makes every request same-origin.
+  - **The move.** The endpoints went from `index.ts` to `createApp(options)` in the new `app.ts`, and the data of the users (`workerDataListCopy`) lives inside it: every app has its own, so a test starts from the initial data. `index.ts` only reads the port and the environment, creates the app and calls `serve`. Checked that the routes are the same: every line of the old `index.ts`, with the indentation stripped, is in `app.ts` or the new `index.ts`, except those of the simulation and the comment of the reset (the lines that were meant to change).
+  - **Options.** `{ simulation, enableReset, logRequests }`, all off by default, so a test never inherits the `MOCK_*` variables of your terminal (a `MOCK_MAX_DELAY_MS` left there would have slowed every test down). `index.ts` turns on `logRequests`, and `MOCK_ENABLE_RESET` becomes `enableReset`.
+  - **Simulation.** `simulation.ts` no longer reads `process.env` when it is imported: `readSimulation(env)` takes the variables as a parameter, and the three middlewares are factories (`createRandomDelay`, `createRandomFailure`, `createDelaySave`) that receive their value. The parsing rules are the same: missing, not a number or 0 or less is off, and a rate above 1 counts as 1. The messages at startup are the same too (`logSimulation` now receives the simulation).
+  - **Tests.** `simulation.spec.ts` (6, it had none) and `app.spec.ts` (34), which describe what the endpoints already did: login, create account, `GET` and `PUT` of the dashboard (also the `400` of another month and of a body that is not a list, and that the rest of the year is kept), summary, years, holidays, change password and the reset. Three of them cover the wiring of the simulation with fake timers: the failure only reaches `GET /api/dashboard`, a `GET` sent during a pending `PUT` sees the old month, and the delay does not reach the preflight. Before reordering `cors()` and the delay by hand, that last test passed; with them swapped it failed (by timeout, as the preflight no longer arrives), and the order was put back. That gives 30 files and 272 unit tests (before, 28 and 232).
+  - **Type-check.** The specs of `server-mock` are compiled by the `tsc -b` of the root, which now also loads the types of `hono`: `skipLibCheck` was enough. It found that `app.request()` is typed `Response | Promise<Response>`, so the helper of the spec is `async`. As `app.spec.ts` imports `hono`, `npm run build` and `npm run test:run` now need the dependencies of `server-mock` installed too, not only `npm run typecheck:api-server`: with just `npm install` at the root they fail. "Getting started" and the CI already install both.
+  - Docs: the Project structure and the Testing table of the README, the rule of the endpoints in `CLAUDE.md` (they live in `app.ts`) and the `new-page` skill.
+  - **Run by Antonio:** 59/59, on the third attempt, with Chrome open on video sites and webmail (see [#50](https://github.com/antonio06/time-tracker/issues/50)).
+  - Checks: `npm run lint`, `npm run test:run`, `npm run build` and `npm run typecheck:api-server` pass.
 
 ### 2026-12-22
 - Updated the README screenshot once more (`docs/readme-screenshot-holidays`; no code changes). The new one shows November 2026 with the national holiday of the 1st in its own color. It replaces `docs/image.png` with the same path and name, so the README link did not change.

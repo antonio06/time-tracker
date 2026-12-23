@@ -1,0 +1,193 @@
+import { Hono } from 'hono';
+import { logger } from 'hono/logger';
+import { cors } from 'hono/cors';
+import { getInitialWorkers } from './mock-data';
+import * as model from './api-model';
+import { routes } from './routes';
+import { mapWorkerToUser } from './mappers';
+import { noSimulation, createRandomDelay, createRandomFailure, createDelaySave, type Simulation } from './simulation';
+import { getPasswordChangeError, isDashboardOfPeriod, isPasswordChange, isPasswordLongEnough, MIN_PASSWORD_LENGTH } from './validations';
+import { getUserYears } from './years';
+import { getHolidays } from './holidays';
+
+export interface AppOptions {
+  // Delays and failures on purpose. Off by default
+  simulation: Simulation;
+  // Registers POST /api/test/reset. Only for the end-to-end tests, which need every test to start from the
+  // original data. Off by default, so the route doesn't exist (404) in a normal run
+  enableReset: boolean;
+  // Off by default, so the tests don't fill their output with a line per request
+  logRequests: boolean;
+}
+
+const defaultOptions: AppOptions = { simulation: noSimulation, enableReset: false, logRequests: false };
+
+// Every app has its own data, so a test (or a restart of the server) starts from the initial one
+// and nothing done to one app reaches another
+export const createApp = (options: Partial<AppOptions> = {}): Hono => {
+  const { simulation, enableReset, logRequests } = { ...defaultOptions, ...options };
+
+  let workerDataListCopy: model.Worker[] = getInitialWorkers();
+
+  const app = new Hono();
+
+  if (logRequests) {
+    app.use(logger());
+  }
+  app.use('/api/*', cors());
+
+  // Off by default. The delay goes after cors() so the preflight is not delayed, and
+  // the failure goes after the delay so it also arrives late
+  if (simulation.maxDelayMs > 0) {
+    app.use('/api/*', createRandomDelay(simulation.maxDelayMs));
+  }
+  if (simulation.failRate > 0) {
+    app.get(routes.baseUrl, createRandomFailure(simulation.failRate));
+  }
+  // Registered before the PUT handler, so the data only changes when the wait is over
+  if (simulation.saveDelayMs > 0) {
+    app.put(routes.baseUrl, createDelaySave(simulation.saveDelayMs));
+  }
+
+  app.post(routes.login, async (context) => {
+    const credentials = await context.req.json<model.UserCredentials>();
+
+    const filteredUser = workerDataListCopy.find(user => user.name === credentials.name && user.password === credentials.password);
+    if (filteredUser) {
+      const user = mapWorkerToUser(filteredUser);
+      return context.json(user);
+    }
+    return context.json(null);
+  })
+
+  app.get(routes.baseUrl, (context) => {
+    const monthId = Number(context.req.query('monthId'));
+    const yearId = Number(context.req.query('yearId'));
+    const userId = Number(context.req.query('userId'));
+
+    const filteredData = workerDataListCopy.filter(user => user.id === userId).flatMap(user => user.dashboard.filter(task => task.monthId === monthId && task.yearId === yearId));
+    return context.json(filteredData);
+  });
+
+  app.put(routes.baseUrl, async (context) => {
+    const updatedDashboard = await context.req.json<unknown>();
+    const monthId = Number(context.req.query('monthId'));
+    const yearId = Number(context.req.query('yearId'));
+    const userId = Number(context.req.query('userId'));
+    // Checked before touching the data: a rejected request must not delete anything
+    if (!isDashboardOfPeriod(updatedDashboard, monthId, yearId)) {
+      return context.json({ error: `Every task must belong to month ${monthId} of ${yearId}` }, 400);
+    }
+    const workerDataCopy = workerDataListCopy.find(user => user.id === userId);
+    if (!workerDataCopy) {
+      return context.json(false);
+    }
+
+    workerDataCopy.dashboard = workerDataCopy.dashboard.filter(task => task.monthId !== monthId || task.yearId !== yearId);
+    workerDataCopy.dashboard = [...workerDataCopy.dashboard, ...updatedDashboard];
+    workerDataListCopy = workerDataListCopy.map(u => u.id === userId ? workerDataCopy : u);
+    return context.json(true);
+  });
+
+  // Every task of the year, for the yearly summary
+  app.get(routes.summary, (context) => {
+    const yearIdParam = context.req.query('yearId');
+    const userIdParam = context.req.query('userId');
+    const yearId = Number(yearIdParam);
+    const userId = Number(userIdParam);
+
+    if (!yearIdParam || !userIdParam || !Number.isInteger(yearId) || !Number.isInteger(userId)) {
+      return context.json({ error: 'yearId and userId are required' }, 400);
+    }
+
+    const filteredData = workerDataListCopy.filter(user => user.id === userId).flatMap(user => user.dashboard.filter(task => task.yearId === yearId));
+    return context.json(filteredData);
+  });
+
+  // The years the user can select in the time tracker
+  app.get(routes.years, (context) => {
+    const userIdParam = context.req.query('userId');
+    const userId = Number(userIdParam);
+
+    if (!userIdParam || !Number.isInteger(userId)) {
+      return context.json({ error: 'userId is required' }, 400);
+    }
+
+    const dashboard = workerDataListCopy.filter(user => user.id === userId).flatMap(user => user.dashboard);
+    return context.json(getUserYears(dashboard, new Date().getFullYear()));
+  });
+
+  // Spain's national holidays of a year, as "YYYY-MM-DD". A year without a list is a 404, not an empty
+  // list: "no holidays" would be a wrong answer that nobody notices, and it would change the yearly average
+  app.get(routes.holidays, (context) => {
+    const yearIdParam = context.req.query('yearId');
+    const yearId = Number(yearIdParam);
+
+    if (!yearIdParam || !Number.isInteger(yearId)) {
+      return context.json({ error: 'yearId is required' }, 400);
+    }
+
+    const holidays = getHolidays(yearId);
+    if (!holidays) {
+      return context.json({ error: `No holidays published for ${yearId}` }, 404);
+    }
+    return context.json(holidays);
+  });
+
+  app.post(routes.createAccount, async (context) => {
+    const user = await context.req.json<model.UserCredentials>();
+
+    if (!user.name || !user.password) {
+      return context.json({ error: 'Name and password are required' }, 400);
+    }
+
+    if (!isPasswordLongEnough(user.password)) {
+      return context.json({ error: `Password must have at least ${MIN_PASSWORD_LENGTH} characters` }, 400);
+    }
+
+    const exists = workerDataListCopy.some(w => w.name === user.name);
+    if (exists) {
+      return context.json({ error: 'User already exists' }, 409);
+    }
+
+    const newWorker = model.createEmptyWorker(user.name, user.password);
+    workerDataListCopy = [...workerDataListCopy, newWorker];
+    const userMapped = mapWorkerToUser(newWorker);
+    return context.json(userMapped);
+  });
+
+  // A wrong current password is a 400, not a 401: it says nothing about the session of the user
+  app.post(routes.changePassword, async (context) => {
+    const userIdParam = context.req.query('userId');
+    const userId = Number(userIdParam);
+    const change = await context.req.json<unknown>();
+
+    if (!userIdParam || !Number.isInteger(userId)) {
+      return context.json({ error: 'userId is required' }, 400);
+    }
+    if (!isPasswordChange(change)) {
+      return context.json({ error: 'Current password and new password are required' }, 400);
+    }
+    // It can be missing with a user still logged in: a restart of the mock forgets the new accounts
+    const worker = workerDataListCopy.find(user => user.id === userId);
+    if (!worker) {
+      return context.json({ error: 'User not found' }, 404);
+    }
+    const error = getPasswordChangeError(change, worker.password);
+    if (error) {
+      return context.json({ error }, 400);
+    }
+
+    workerDataListCopy = workerDataListCopy.map(user => user.id === userId ? { ...user, password: change.newPassword } : user);
+    return context.json(true);
+  });
+
+  if (enableReset) {
+    app.post(routes.reset, (context) => {
+      workerDataListCopy = getInitialWorkers();
+      return context.json(true);
+    });
+  }
+
+  return app;
+};
