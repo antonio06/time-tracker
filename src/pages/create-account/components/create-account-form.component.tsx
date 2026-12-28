@@ -4,11 +4,14 @@ import classes from './create-account-form.module.css';
 
 interface Props {
 	userCredentials: vm.UserCredentials;
+	isUnavailable: boolean;
+	// Id of the message that says why the button is unavailable
+	statusId: string;
 	onCreateAccount: (event: React.SubmitEvent<HTMLFormElement>) => void;
 	onUserChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
 }
 
-export const CreateAccountForm: React.FC<Props> = ({ userCredentials, onCreateAccount, onUserChange }) => {
+export const CreateAccountForm: React.FC<Props> = ({ userCredentials, isUnavailable, statusId, onCreateAccount, onUserChange }) => {
 	return (
 		<form className={classes.form} onSubmit={onCreateAccount}>
 			<input
@@ -38,7 +41,8 @@ export const CreateAccountForm: React.FC<Props> = ({ userCredentials, onCreateAc
 				value={userCredentials.confirmPassword}
 				onChange={onUserChange}
 			/>
-			<button className={classes.createAccountButton} type="submit">Create Account</button>
+			{/* aria-disabled, not disabled, so the button keeps the focus */}
+			<button className={classes.createAccountButton} type="submit" aria-disabled={isUnavailable || undefined} aria-describedby={isUnavailable ? statusId : undefined}>Create Account</button>
 		</form>
 	);
 };

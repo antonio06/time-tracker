@@ -4,11 +4,14 @@ import classes from './login-form.module.css';
 
 interface Props {
 	user: vm.UserCredentials;
+	isUnavailable: boolean;
+	// Id of the message that says why the button is unavailable
+	statusId: string;
 	onUserChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
 	onSubmit: (e: React.SubmitEvent<HTMLFormElement>) => void;
 }
 
-export const LoginForm: React.FC<Props> = ({ user, onUserChange, onSubmit }) => {
+export const LoginForm: React.FC<Props> = ({ user, isUnavailable, statusId, onUserChange, onSubmit }) => {
 	return (
 		<form className={classes.form} onSubmit={onSubmit}>
 			<input
@@ -29,7 +32,8 @@ export const LoginForm: React.FC<Props> = ({ user, onUserChange, onSubmit }) => 
 				value={user.password}
 				onChange={onUserChange}
 			/>
-			<button className={classes.loginButton} type="submit">Login</button>
+			{/* aria-disabled, not disabled, so the button keeps the focus */}
+			<button className={classes.loginButton} type="submit" aria-disabled={isUnavailable || undefined} aria-describedby={isUnavailable ? statusId : undefined}>Login</button>
 		</form>
 	);
 };

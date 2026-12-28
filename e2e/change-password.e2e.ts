@@ -10,7 +10,7 @@ import {
   successAlert,
 } from './support/helpers';
 
-// Through the header, as a user does: the user only lives in memory, so a page.goto would log out
+// Through the header, as a user does, without loading the page again
 const openChangePassword = async (page: Page): Promise<void> => {
   await page.getByRole('link', { name: 'Change password' }).click();
   // The URL changes before the new page is rendered

@@ -9,7 +9,7 @@ import * as api from './api';
 import { getMonthName, createLatestRequestTracker } from '@/common/helpers';
 import { mapToVm, createEmptyTrack, mapToModel, mapYearsToVm, mapHolidaysToVm } from './time-tracker.mapper';
 import { exportTimesheetToExcel } from './time-tracker.excel';
-import { updateTaskHoursByDay, isValidHours, getPeriodChangeWarning, getLeaveWarning, isLeaveBlocked, getSaveErrorMessage, getSelectableYears, getSheetStatusMessage, type SheetStatus } from './time-tracker.business';
+import { updateTaskHoursByDay, isValidHours, getPeriodChangeWarning, getLeaveWarning, isLeaveBlocked, getSaveErrorMessage, getSelectableYears, getSheetStatusMessage, isSheetEditable, type SheetStatus } from './time-tracker.business';
 import { getDaysInMonth } from '@/common/helpers';
 import { useTimeContext, useUserContext, useUnsavedChangesContext } from '@/common/context';
 import { switchRoutes } from '@/core/router';
@@ -19,7 +19,7 @@ export const TimeTrackerPage: React.FC = () => {
   const [trackerList, setTrackerList] = React.useState<vm.DashboardVm[]>([]);
   const { message, isSuccess, isVisible, alertId, hideAlert, closeAlert } = useHideMessage();
   const { month, year, setMonth, setYear } = useTimeContext();
-  const { user } = useUserContext();
+  const { user, isLoggingOut } = useUserContext();
   const { isDirty, setIsDirty, hasUnsavedChanges, setIsSaving } = useUnsavedChangesContext();
 
   const [requests] = React.useState(createLatestRequestTracker);
@@ -35,7 +35,7 @@ export const TimeTrackerPage: React.FC = () => {
 
   const [status, setStatus] = React.useState<SheetStatus>('loading');
   const statusId = React.useId();
-  const isEditable = status === 'ready';
+  const isEditable = isSheetEditable(status, isLoggingOut);
 
   // Another month, year or user: the tasks on screen are not its tasks. Adjusted while rendering, not
   // in an effect, so no frame shows them as editable under the new title. Nothing unsaved is lost,
@@ -290,7 +290,8 @@ export const TimeTrackerPage: React.FC = () => {
         </div>
         <ActionsComponent onAddTask={addTask} onGenerateExcelFile={generateExcelFile} onSaveDashboard={saveDashboard} isDisabled={!isEditable} statusId={statusId} />
       </div>
-      <LoadStatusLine id={statusId} status={status} message={getSheetStatusMessage(status, `${getMonthName(month)} ${year}`)} onRetry={retryLoad} />
+      {/* While logging out it gets 'loading': with 'ready' the message would be visually hidden */}
+      <LoadStatusLine id={statusId} status={isLoggingOut ? 'loading' : status} message={getSheetStatusMessage(status, `${getMonthName(month)} ${year}`, isLoggingOut)} onRetry={retryLoad} />
       <TimeTable trackerList={trackerList} holidays={holidays} onInputValueNumberChange={handledInputValueNumberChange} onInputValueStringChange={handledInputValueStringChange} onDeleteTask={deleteTask} isReadOnly={!isEditable} isBusy={status === 'loading' || status === 'saving'} />
 
       <Alert message={message} isSuccess={isSuccess} isVisible={isVisible} alertId={alertId} onClose={closeAlert} />

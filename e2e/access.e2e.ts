@@ -154,7 +154,7 @@ test.describe('Access', () => {
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole('heading', { name: 'Login' })).toBeVisible();
 
-    // Back is a navigation of the router, not a reload: only an empty user in memory sends it to the login again
+    // Back is a navigation of the router, not a reload: the app already knows that there is no user
     await page.goBack();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole('heading', { name: 'Login' })).toBeVisible();

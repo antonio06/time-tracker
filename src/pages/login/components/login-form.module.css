@@ -25,3 +25,10 @@
 	font-size: 14px;
 	width: 100px;
 }
+
+/* Unavailable while a logout is pending: greyed out but still readable */
+.loginButton[aria-disabled='true'] {
+	background-color: var(--color-disabled-background);
+	color: var(--color-disabled-text);
+	cursor: not-allowed;
+}

@@ -6,13 +6,15 @@ import { login } from './api/api';
 import { mapUserToUserCredentials, mapUserModelToUserVm } from './login.mapper';
 import { validateUserCredentials } from './login.validations';
 import { Alert, useHideMessage } from '@/common/components/alert';
+import { LoadStatusLine } from '@/common/components/load-status';
 import { useUserContext } from '@/common/context';
 import { switchRoutes } from '@/core/router';
 import classes from './login.module.css';
 
 export const LoginPage: React.FC = () => {
 	const [userCredentials, setUserCredentials] = React.useState<vm.UserCredentials>(vm.emptyUser);
-	const { setUser } = useUserContext();
+	const { setUser, isLoggingOut } = useUserContext();
+	const statusId = React.useId();
 	const { message, isSuccess, isVisible, alertId, hideAlert, closeAlert } = useHideMessage();
 	const navigate = useNavigate();
 
@@ -23,6 +25,11 @@ export const LoginPage: React.FC = () => {
 
 	const handleLogin = (e: React.SubmitEvent<HTMLFormElement>) => {
 		e.preventDefault();
+		// A logout is still pending (Back led here meanwhile): its answer would throw out whoever logs in now,
+		// and delete their cookie. Checked here, as Enter submits too
+		if (isLoggingOut) {
+			return;
+		}
 		const errors = validateUserCredentials(userCredentials);
 		if (Object.keys(errors).length > 0) {
 			hideAlert(errors, false, true);
@@ -49,7 +56,8 @@ export const LoginPage: React.FC = () => {
 		<>
 			<div className={classes.login}>
 				<h1>Login</h1>
-				<LoginForm user={userCredentials} onUserChange={handleUserChange} onSubmit={handleLogin} />
+				<LoadStatusLine id={statusId} status={isLoggingOut ? 'loading' : 'ready'} message={isLoggingOut ? 'Logging out…' : ''} />
+				<LoginForm user={userCredentials} isUnavailable={isLoggingOut} statusId={statusId} onUserChange={handleUserChange} onSubmit={handleLogin} />
 				<Link to={switchRoutes.createAccount} className={classes.createAccountLink}>Create Account</Link>
 			</div>
 			<Alert message={message} isSuccess={isSuccess} isVisible={isVisible} alertId={alertId} onClose={closeAlert} />
