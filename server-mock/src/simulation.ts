@@ -17,7 +17,7 @@ export interface Simulation {
 // inherit the variables that were left in the terminal
 export const noSimulation: Simulation = { maxDelayMs: 0, failRate: 0, saveDelayMs: 0 };
 
-const readPositiveNumber = (value: string | undefined): number => {
+export const readPositiveNumber = (value: string | undefined): number => {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 };

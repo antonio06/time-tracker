@@ -1,7 +1,7 @@
 import * as model from './api-model';
 import { readJsonResponse } from '@/common/helpers';
 
-const baseUrl = `${import.meta.env.VITE_BASE_URL}/api/create-account`;
+const baseUrl = '/api/create-account';
 
 
 export const createAccountMock = async (credentials: model.UserCredentials): Promise<model.User> => {

@@ -45,6 +45,7 @@ export default defineConfig({
         MOCK_MAX_DELAY_MS: '0',
         MOCK_FAIL_RATE: '0',
         MOCK_SAVE_DELAY_MS: '0',
+        MOCK_SESSION_TTL_MS: '0',
       },
       url: `${MOCK_URL}/api/years?userId=1`,
       reuseExistingServer: false,
@@ -53,9 +54,9 @@ export default defineConfig({
     {
       // The app is built and served, not run with the dev server: in dev, StrictMode loads everything twice,
       // and Vite may reload the page when it finds exceljs (a dynamic import) in the middle of a test.
-      // The variables of the process win over the .env file
+      // The variables of the process win over the .env file. API_PROXY_TARGET makes /api go to the mock of the tests
       command: `npx vite build --outDir dist-e2e && npx vite preview --outDir dist-e2e --port ${APP_PORT} --strictPort`,
-      env: { VITE_IS_MOCK: 'true', VITE_BASE_URL: MOCK_URL },
+      env: { VITE_IS_MOCK: 'true', API_PROXY_TARGET: MOCK_URL },
       url: APP_URL,
       reuseExistingServer: false,
       timeout: 120_000,

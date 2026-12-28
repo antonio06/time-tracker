@@ -1,9 +1,9 @@
 import * as server from './api-model';
 import { readJsonResponse } from '@/common/helpers';
 
-const baseUrl = `${import.meta.env.VITE_BASE_URL}/api/dashboard`;
-const yearsUrl = `${import.meta.env.VITE_BASE_URL}/api/years`;
-const holidaysUrl = `${import.meta.env.VITE_BASE_URL}/api/holidays`;
+const baseUrl = '/api/dashboard';
+const yearsUrl = '/api/years';
+const holidaysUrl = '/api/holidays';
 
 // A save that never answers would leave the page in "Saving…" until the browser gives up, and the page
 // can't be left meanwhile. The wait ends with a TimeoutError, which says nothing about whether the
