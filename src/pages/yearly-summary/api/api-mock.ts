@@ -1,11 +1,11 @@
 import * as model from './api-model';
-import { readJsonResponse } from '@/common/helpers';
+import { getSessionHeaders, readJsonResponse } from '@/common/helpers';
 
 const baseUrl = '/api/summary';
 const holidaysUrl = '/api/holidays';
 
 export const getYearTaskListMock = async (yearId: number, userId: number): Promise<model.DashboardModel[]> => {
-  const response = await fetch(`${baseUrl}?yearId=${yearId}&userId=${userId}`);
+  const response = await fetch(`${baseUrl}?yearId=${yearId}`, { headers: getSessionHeaders(userId) });
 
   return readJsonResponse<model.DashboardModel[]>(response);
 };

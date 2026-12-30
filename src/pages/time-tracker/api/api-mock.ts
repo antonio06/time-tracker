@@ -1,5 +1,5 @@
 import * as server from './api-model';
-import { readJsonResponse } from '@/common/helpers';
+import { getSessionHeaders, readJsonResponse } from '@/common/helpers';
 
 const baseUrl = '/api/dashboard';
 const yearsUrl = '/api/years';
@@ -11,7 +11,7 @@ const holidaysUrl = '/api/holidays';
 const SAVE_TIMEOUT_MS = 15_000;
 
 export const getYearsMock = async (userId: number): Promise<number[]> => {
-  const response = await fetch(`${yearsUrl}?userId=${userId}`);
+  const response = await fetch(yearsUrl, { headers: getSessionHeaders(userId) });
 
   return readJsonResponse<number[]>(response);
 }
@@ -24,15 +24,16 @@ export const getHolidaysMock = async (yearId: number): Promise<string[]> => {
 }
 
 export const getTrackerListMock = async (monthId: number, yearId: number, userId: number): Promise<server.DashboardModel[]> => {
-  const response = await fetch(`${baseUrl}?monthId=${monthId}&yearId=${yearId}&userId=${userId}`);
+  const response = await fetch(`${baseUrl}?monthId=${monthId}&yearId=${yearId}`, { headers: getSessionHeaders(userId) });
 
   return readJsonResponse<server.DashboardModel[]>(response);
 }
 
 export const saveDashboardMock = async (userId: number, monthId: number, yearId: number, dashboard: server.DashboardModel[]): Promise<boolean> => {
-  const response = await fetch(`${baseUrl}?userId=${userId}&monthId=${monthId}&yearId=${yearId}`, {
+  const response = await fetch(`${baseUrl}?monthId=${monthId}&yearId=${yearId}`, {
     method: 'PUT',
     headers: {
+      ...getSessionHeaders(userId),
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(dashboard),

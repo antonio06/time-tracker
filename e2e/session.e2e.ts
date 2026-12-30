@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './support/test';
-import { answerNextDialog, createGate, errorAlert, expectPeriodLoaded, hoursInput, openTimeTracker, saveButton, taskRow } from './support/helpers';
+import { answerNextDialog, createGate, errorAlert, expectPeriodLoaded, hoursInput, openTimeTracker, saveButton, selectMonth, successAlert, taskRow } from './support/helpers';
 import { MOCK_URL } from './support/urls';
 
 // The session lives in a cookie of the server, and a private route asks for it after a load of the page
@@ -17,6 +17,20 @@ const fillLogin = async (page: Page): Promise<void> => {
   await page.getByPlaceholder('Username', { exact: true }).fill('user1');
   await page.getByPlaceholder('Password', { exact: true }).fill('test');
   await page.getByRole('button', { name: 'Login' }).click();
+};
+
+// What the server says, as in server-mock/src/auth.ts
+const SESSION_ENDED_MESSAGE = 'Your session has ended. Log in again in another tab, then retry';
+const OTHER_USER_MESSAGE = 'This browser is logged in as another user. Log in again in another tab, then retry';
+
+// A new account, which replaces the session that the browser had
+const signUp = async (page: Page, userName: string): Promise<void> => {
+  await page.goto('/create-account');
+  await page.getByPlaceholder('Username', { exact: true }).fill(userName);
+  await page.getByPlaceholder('Password', { exact: true }).fill('secret123');
+  await page.getByPlaceholder('Confirm Password', { exact: true }).fill('secret123');
+  await page.getByRole('button', { name: 'Create Account' }).click();
+  await expectPeriodLoaded(page, 'November 2026');
 };
 
 test.describe('Session', () => {
@@ -276,5 +290,93 @@ test.describe('Session', () => {
     // Assert
     await expect(page.getByText('user1', { exact: true })).toBeVisible();
     await expect(page.getByText('stale-user', { exact: true })).toHaveCount(0);
+  });
+
+  test('Should not save over the user who logged in on another tab', async ({ page, context }) => {
+    // Arrange
+    await openTimeTracker(page);
+    const otherTab = await context.newPage();
+    await signUp(otherTab, 'user2');
+    await hoursInput(page, 'Task 1', 'Monday, November 2').fill('2');
+
+    // Act
+    await saveButton(page).click();
+
+    // Assert
+    await expect(errorAlert(page, `Error saving dashboard: Error: ${OTHER_USER_MESSAGE}`)).toBeVisible();
+    await expect(hoursInput(page, 'Task 1', 'Monday, November 2')).toHaveValue('2');
+    // The month of user2 is still empty
+    await otherTab.reload();
+    await expectPeriodLoaded(otherTab, 'November 2026');
+    await expect(otherTab.getByRole('button', { name: /^Delete / })).toHaveCount(0);
+
+    // Act: with user1 again on the other tab, the changes can be saved
+    await openTimeTracker(otherTab);
+    await saveButton(page).click();
+
+    // Assert
+    await expect(successAlert(page, 'Dashboard saved successfully')).toBeVisible();
+    await otherTab.reload();
+    await expectPeriodLoaded(otherTab, 'November 2026');
+    await expect(hoursInput(otherTab, 'Task 1', 'Monday, November 2')).toHaveValue('2');
+  });
+
+  test('Should not show the data of the user who logged in on another tab', async ({ page, context }) => {
+    // Arrange
+    await openTimeTracker(page);
+    const otherTab = await context.newPage();
+    await signUp(otherTab, 'user2');
+
+    // Act
+    await selectMonth(page, 'December');
+
+    // Assert
+    await expect(page.getByRole('status').filter({ hasText: 'December 2026 could not be loaded. Editing is disabled.' })).toBeVisible();
+    await expect(errorAlert(page, OTHER_USER_MESSAGE)).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Delete / })).toHaveCount(0);
+    await expect(saveButton(page)).toHaveAttribute('aria-disabled', 'true');
+
+    // Act
+    await page.getByRole('link', { name: 'Yearly summary' }).click();
+
+    // Assert
+    await expect(page.getByRole('status').filter({ hasText: '2026 could not be loaded.' })).toBeVisible();
+    await expect(errorAlert(page, OTHER_USER_MESSAGE)).toBeVisible();
+
+    // Act
+    await openTimeTracker(otherTab);
+    await page.getByRole('button', { name: 'Retry' }).click();
+
+    // Assert
+    // The total of 2026 of user1, as in yearly-summary.e2e.ts
+    await expect(page.getByText('1859.20', { exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Back to Monthly Timesheet' }).click();
+    await expectPeriodLoaded(page, 'December 2026');
+  });
+
+  test('Should keep the changes when the session is gone, and save them after logging in on another tab', async ({ page, context, request }) => {
+    // Arrange
+    await openTimeTracker(page);
+    await hoursInput(page, 'Task 1', 'Monday, November 2').fill('2');
+    // Like a restart of the mock: the reset forgets every session
+    await request.post(`${MOCK_URL}/api/test/reset`);
+
+    // Act
+    await saveButton(page).click();
+
+    // Assert
+    await expect(errorAlert(page, `Error saving dashboard: Error: ${SESSION_ENDED_MESSAGE}`)).toBeVisible();
+    await expect(page).toHaveURL(/\/time-tracker$/);
+    await expect(hoursInput(page, 'Task 1', 'Monday, November 2')).toHaveValue('2');
+
+    // Act
+    const otherTab = await context.newPage();
+    await openTimeTracker(otherTab);
+    await saveButton(page).click();
+
+    // Assert
+    await expect(successAlert(page, 'Dashboard saved successfully')).toBeVisible();
+    await expectPeriodLoaded(page, 'November 2026');
+    await expect(hoursInput(page, 'Task 1', 'Monday, November 2')).toHaveValue('2');
   });
 });

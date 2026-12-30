@@ -12,14 +12,14 @@ Use `src/pages/login/` (form + API call) and `src/pages/time-tracker/` (data loa
 Before creating files, confirm with the user:
 - Page name (kebab-case, e.g. `user-profile`) and route path
 - Public or protected route
-- Whether it needs an API (which endpoints, request/response shape)
+- Whether it needs an API (which endpoints, request/response shape, and whether any is public: they are protected unless said otherwise)
 - Whether it shows the header (`isLoggedIn` in `AppLayout`)
 
 Then show a short plan (list of files to create or modify) and wait for approval.
 
 ## 2. Files to create in `src/pages/<name>/`
 - `api/api-model.ts`: API interfaces. If a shape already exists in `src/common/api/api-model.ts`, re-export it (`export type { DashboardModel } from '@/common/api';`) instead of redefining it. Never import from another page
-- `api/api-mock.ts`: `fetch` against the relative `/api/...` (same origin, through the proxy of Vite), throw `Error` when `!response.ok`
+- `api/api-mock.ts`: `fetch` against the relative `/api/...` (same origin, through the proxy of Vite), throw `Error` when `!response.ok` (`readJsonResponse`). Never send a `userId` in the URL or the body: a request with data of a user, reads included, sends `headers: getSessionHeaders(userId)`
 - `api/api-real.ts`: same signatures, `throw new Error('Not implemented')`, unused params prefixed with `_`
 - `api/api.ts`: picks mock or real with `import.meta.env.VITE_IS_MOCK === 'true'`
 - `api/index.ts`: `export * from './api';`
@@ -42,6 +42,7 @@ Then show a short plan (list of files to create or modify) and wait for approval
 - `server-mock/src/routes.ts`: add the route
 - `server-mock/src/api-model.ts`: add the types
 - `server-mock/src/app.ts`: add the handler inside `createApp()` (validate input, return 400/409 like `create-account`), and its tests in `app.spec.ts`
+- The endpoint is protected without doing anything (`server-mock/src/auth.ts`): take the user from `context.get('userId')` and, after any wait, `find` it again and answer `answerSessionEnded` if it is gone. Add it to the list of protected endpoints of `app.spec.ts`. `auth.ts` has two lists for the exceptions: the public endpoints, and the ones that need a session but not the `X-Expected-User-Id` header because they have no data of a user (`/api/me`, `/api/holidays`)
 
 ## 5. Verify
 Run and fix until all pass:
