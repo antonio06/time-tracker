@@ -1,8 +1,8 @@
 import * as model from './api-model';
 import { readJsonResponse } from '@/common/helpers';
 
-const baseUrl = `${import.meta.env.VITE_BASE_URL}/api/summary`;
-const holidaysUrl = `${import.meta.env.VITE_BASE_URL}/api/holidays`;
+const baseUrl = '/api/summary';
+const holidaysUrl = '/api/holidays';
 
 export const getYearTaskListMock = async (yearId: number, userId: number): Promise<model.DashboardModel[]> => {
   const response = await fetch(`${baseUrl}?yearId=${yearId}&userId=${userId}`);

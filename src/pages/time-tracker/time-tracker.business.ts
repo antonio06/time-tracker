@@ -6,8 +6,17 @@ import type { LoadStatus } from '@/common/components/load-status';
 // month of the title, so it is the only status that allows editing, saving and exporting them
 export type SheetStatus = LoadStatus | 'saving';
 
+// Whether the tasks can be changed, saved or exported. Not while logging out either: the page is about to
+// be gone, and a save would be left without an owner
+export const isSheetEditable = (status: SheetStatus, isLoggingOut: boolean): boolean => (
+  status === 'ready' && !isLoggingOut
+);
+
 // Status line of the page, also announced by screen readers. periodName is e.g. "December 2026"
-export const getSheetStatusMessage = (status: SheetStatus, periodName: string): string => {
+export const getSheetStatusMessage = (status: SheetStatus, periodName: string, isLoggingOut = false): string => {
+  if (isLoggingOut) {
+    return 'Logging out…';
+  }
   const messages: Record<SheetStatus, string> = {
     loading: `Loading ${periodName}…`,
     ready: `${periodName} loaded.`,

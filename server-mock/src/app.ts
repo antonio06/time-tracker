@@ -1,6 +1,6 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { logger } from 'hono/logger';
-import { cors } from 'hono/cors';
 import { getInitialWorkers } from './mock-data';
 import * as model from './api-model';
 import { routes } from './routes';
@@ -9,6 +9,14 @@ import { noSimulation, createRandomDelay, createRandomFailure, createDelaySave, 
 import { getPasswordChangeError, isDashboardOfPeriod, isPasswordChange, isPasswordLongEnough, MIN_PASSWORD_LENGTH } from './validations';
 import { getUserYears } from './years';
 import { getHolidays } from './holidays';
+import { createSessionStore } from './sessions';
+
+// The name has the app in it: on localhost the cookies are shared by every port
+export const SESSION_COOKIE = 'time_tracker_session';
+
+// Not readable from JavaScript. Without Secure, as the mock only runs on http on the local machine: a real
+// backend has to add it. Without Max-Age, so it goes when the browser closes; the server decides if it expired
+const sessionCookieOptions = { httpOnly: true, sameSite: 'Lax', path: '/' } as const;
 
 export interface AppOptions {
   // Delays and failures on purpose. Off by default
@@ -18,26 +26,38 @@ export interface AppOptions {
   enableReset: boolean;
   // Off by default, so the tests don't fill their output with a line per request
   logRequests: boolean;
+  // How long a session lasts, in ms. With 0, the default, it doesn't expire
+  sessionTtlMs: number;
 }
 
-const defaultOptions: AppOptions = { simulation: noSimulation, enableReset: false, logRequests: false };
+const defaultOptions: AppOptions = { simulation: noSimulation, enableReset: false, logRequests: false, sessionTtlMs: 0 };
 
-// Every app has its own data, so a test (or a restart of the server) starts from the initial one
+// Every app has its own data and sessions, so a test (or a restart of the server) starts from the initial one
 // and nothing done to one app reaches another
 export const createApp = (options: Partial<AppOptions> = {}): Hono => {
-  const { simulation, enableReset, logRequests } = { ...defaultOptions, ...options };
+  const { simulation, enableReset, logRequests, sessionTtlMs } = { ...defaultOptions, ...options };
 
   let workerDataListCopy: model.Worker[] = getInitialWorkers();
+  const sessions = createSessionStore(sessionTtlMs);
+
+  // For login and sign-up. The session that the browser had, if any, stops being valid
+  const startSession = (context: Context, userId: number): void => {
+    const previousToken = getCookie(context, SESSION_COOKIE);
+    if (previousToken) {
+      sessions.delete(previousToken);
+    }
+    setCookie(context, SESSION_COOKIE, sessions.create(userId), sessionCookieOptions);
+  };
 
   const app = new Hono();
 
   if (logRequests) {
     app.use(logger());
   }
-  app.use('/api/*', cors());
 
-  // Off by default. The delay goes after cors() so the preflight is not delayed, and
-  // the failure goes after the delay so it also arrives late
+  // No CORS headers: the app reaches the API through the proxy of Vite, on its own origin
+
+  // Off by default. The failure goes after the delay so it also arrives late
   if (simulation.maxDelayMs > 0) {
     app.use('/api/*', createRandomDelay(simulation.maxDelayMs));
   }
@@ -55,10 +75,33 @@ export const createApp = (options: Partial<AppOptions> = {}): Hono => {
     const filteredUser = workerDataListCopy.find(user => user.name === credentials.name && user.password === credentials.password);
     if (filteredUser) {
       const user = mapWorkerToUser(filteredUser);
+      startSession(context, user.id);
       return context.json(user);
     }
     return context.json(null);
   })
+
+  // The user of the session, for the app to recover it after a reload
+  app.get(routes.me, (context) => {
+    const token = getCookie(context, SESSION_COOKIE);
+    const userId = token ? sessions.getUserId(token) : undefined;
+    const worker = workerDataListCopy.find(user => user.id === userId);
+    if (!worker) {
+      return context.json({ error: 'No session' }, 401);
+    }
+    return context.json(mapWorkerToUser(worker));
+  });
+
+  // Always succeeds, also when the session is already gone (expired, or forgotten by a restart of the mock),
+  // so the user can always log out
+  app.post(routes.logout, (context) => {
+    const token = getCookie(context, SESSION_COOKIE);
+    if (token) {
+      sessions.delete(token);
+    }
+    deleteCookie(context, SESSION_COOKIE, sessionCookieOptions);
+    return context.json(true);
+  });
 
   app.get(routes.baseUrl, (context) => {
     const monthId = Number(context.req.query('monthId'));
@@ -153,6 +196,7 @@ export const createApp = (options: Partial<AppOptions> = {}): Hono => {
     const newWorker = model.createEmptyWorker(user.name, user.password);
     workerDataListCopy = [...workerDataListCopy, newWorker];
     const userMapped = mapWorkerToUser(newWorker);
+    startSession(context, userMapped.id);
     return context.json(userMapped);
   });
 
@@ -185,6 +229,7 @@ export const createApp = (options: Partial<AppOptions> = {}): Hono => {
   if (enableReset) {
     app.post(routes.reset, (context) => {
       workerDataListCopy = getInitialWorkers();
+      sessions.clear();
       return context.json(true);
     });
   }

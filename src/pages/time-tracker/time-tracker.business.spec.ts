@@ -1,6 +1,6 @@
 import * as vm from '@/common/model';
 import { getTaskHoursByDay, getTaskTotal } from '@/common/helpers';
-import { getDaysOfMonth, getLeaveWarning, getPeriodChangeWarning, getSaveErrorMessage, getSelectableYears, getSheetStatusMessage, isLeaveBlocked, isValidHours, updateTaskHoursByDay } from './time-tracker.business';
+import { getDaysOfMonth, getLeaveWarning, getPeriodChangeWarning, getSaveErrorMessage, getSelectableYears, getSheetStatusMessage, isLeaveBlocked, isSheetEditable, isValidHours, updateTaskHoursByDay } from './time-tracker.business';
 
 const DAYS_IN_MONTH = 30; // November 2026
 
@@ -63,6 +63,32 @@ describe('time tracker business spec', () => {
         'Saving December 2026…',
         'December 2026 could not be loaded. Editing is disabled.',
       ]);
+    });
+  });
+
+  describe('logging out', () => {
+    it('Should say that it is logging out, whatever the state of the month', () => {
+      // Arrange
+      const statuses = ['loading', 'ready', 'saving', 'error'] as const;
+
+      // Act
+      const result = statuses.map((status) => getSheetStatusMessage(status, 'December 2026', true));
+
+      // Assert
+      expect(result).toEqual(['Logging out…', 'Logging out…', 'Logging out…', 'Logging out…']);
+    });
+
+    it('Should only allow changes on a loaded month, and not while logging out', () => {
+      // Arrange
+      const statuses = ['loading', 'ready', 'saving', 'error'] as const;
+
+      // Act
+      const result = statuses.map((status) => isSheetEditable(status, false));
+      const whileLoggingOut = statuses.map((status) => isSheetEditable(status, true));
+
+      // Assert
+      expect(result).toEqual([false, true, false, false]);
+      expect(whileLoggingOut).toEqual([false, false, false, false]);
     });
   });
 

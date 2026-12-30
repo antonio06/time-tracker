@@ -1,5 +1,6 @@
 import { test, expect } from './support/test';
 import { errorAlert, expectPeriodLoaded, login, openTimeTracker } from './support/helpers';
+import { APP_URL } from './support/urls';
 
 test.describe('Access', () => {
   test('Should log in with valid credentials', async ({ page }) => {
@@ -13,6 +14,19 @@ test.describe('Access', () => {
     await expect(page.getByRole('heading', { name: 'Monthly Timesheet' })).toBeVisible();
     await expect(page.getByText('user1', { exact: true })).toBeVisible();
     await expectPeriodLoaded(page, 'November 2026');
+  });
+
+  // The API is reached through the origin of the app, so the cookie is one of its own
+  test('Should keep the session in an HttpOnly cookie after logging in', async ({ page }) => {
+    // Arrange
+
+    // Act
+    await login(page);
+    await expect(page.getByRole('heading', { name: 'Monthly Timesheet' })).toBeVisible();
+    const cookies = await page.context().cookies(APP_URL);
+
+    // Assert
+    expect(cookies.find((cookie) => cookie.name === 'time_tracker_session')).toMatchObject({ httpOnly: true, sameSite: 'Lax' });
   });
 
   test('Should show an error and stay on the login with wrong credentials', async ({ page }) => {
@@ -140,7 +154,7 @@ test.describe('Access', () => {
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole('heading', { name: 'Login' })).toBeVisible();
 
-    // Back is a navigation of the router, not a reload: only an empty user in memory sends it to the login again
+    // Back is a navigation of the router, not a reload: the app already knows that there is no user
     await page.goBack();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole('heading', { name: 'Login' })).toBeVisible();

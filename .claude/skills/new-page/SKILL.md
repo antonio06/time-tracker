@@ -19,7 +19,7 @@ Then show a short plan (list of files to create or modify) and wait for approval
 
 ## 2. Files to create in `src/pages/<name>/`
 - `api/api-model.ts`: API interfaces. If a shape already exists in `src/common/api/api-model.ts`, re-export it (`export type { DashboardModel } from '@/common/api';`) instead of redefining it. Never import from another page
-- `api/api-mock.ts`: `fetch` against `${import.meta.env.VITE_BASE_URL}/api/...`, throw `Error` when `!response.ok`
+- `api/api-mock.ts`: `fetch` against the relative `/api/...` (same origin, through the proxy of Vite), throw `Error` when `!response.ok`
 - `api/api-real.ts`: same signatures, `throw new Error('Not implemented')`, unused params prefixed with `_`
 - `api/api.ts`: picks mock or real with `import.meta.env.VITE_IS_MOCK === 'true'`
 - `api/index.ts`: `export * from './api';`

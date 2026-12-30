@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-// The user only lives in memory, so reloading the page logs out: every test enters through the form
+// Every test starts without a session cookie, so it enters through the form
 
 export const login = async (page: Page, username = 'user1', password = 'test'): Promise<void> => {
   await page.goto('/');

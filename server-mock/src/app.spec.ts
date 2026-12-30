@@ -1,5 +1,5 @@
 import type { Hono } from 'hono';
-import { createApp } from './app';
+import { createApp, SESSION_COOKIE } from './app';
 import { noSimulation } from './simulation';
 import { getInitialWorkers } from './mock-data';
 import { getHolidays } from './holidays';
@@ -28,6 +28,23 @@ const json = async <T>(response: Response): Promise<T> => (await response.json()
 const novemberUrl = `${routes.baseUrl}?userId=1&monthId=11&yearId=2026`;
 const summaryUrl = `${routes.summary}?userId=1&yearId=2026`;
 const newAccount = { name: 'user2', password: 'secret123' };
+
+const user1Credentials = { name: 'user1', password: 'test' };
+
+// What a browser would send back after this response: the "name=value" of the session cookie
+const sessionCookie = (response: Response): string => (
+  response.headers.get('Set-Cookie')?.split(';')[0] ?? ''
+);
+
+const logIn = async (app: Hono, credentials = user1Credentials, cookie?: string): Promise<string> => (
+  sessionCookie(await send(app, routes.login, { method: 'POST', body: credentials, headers: cookie ? { Cookie: cookie } : {} }))
+);
+
+const getMe = (app: Hono, cookie: string): Promise<Response> => send(app, routes.me, { headers: { Cookie: cookie } });
+
+const logOut = (app: Hono, cookie?: string): Promise<Response> => (
+  send(app, routes.logout, { method: 'POST', headers: cookie ? { Cookie: cookie } : {} })
+);
 
 const user1Tasks = getInitialWorkers()[0].dashboard;
 const user1NovemberTasks = user1Tasks.filter(task => task.monthId === 11 && task.yearId === 2026);
@@ -62,6 +79,178 @@ describe('app specs', () => {
       // Assert
       expect(response.status).toEqual(200);
       expect(await json(response)).toBeNull();
+    });
+  });
+
+  describe('sessions', () => {
+    const cookieAttributes = new RegExp(`^${SESSION_COOKIE}=[^;]+; Path=/; HttpOnly; SameSite=Lax$`);
+
+    it('Should set an HttpOnly, SameSite=Lax session cookie on login and on sign-up', async () => {
+      // Arrange
+      const app = createApp();
+
+      // Act
+      const login = await send(app, routes.login, { method: 'POST', body: user1Credentials });
+      const created = await send(app, routes.createAccount, { method: 'POST', body: newAccount });
+
+      // Assert
+      expect(SESSION_COOKIE).toEqual('time_tracker_session');
+      expect(login.headers.get('Set-Cookie')).toMatch(cookieAttributes);
+      expect(created.headers.get('Set-Cookie')).toMatch(cookieAttributes);
+    });
+
+    it('Should give the user of the session on /api/me, after a login and after a sign-up', async () => {
+      // Arrange
+      const app = createApp();
+      const loggedIn = await logIn(app);
+      const signedUp = sessionCookie(await send(app, routes.createAccount, { method: 'POST', body: newAccount }));
+
+      // Act
+      const user1 = await getMe(app, loggedIn);
+      const user2 = await getMe(app, signedUp);
+
+      // Assert
+      expect(user1.status).toEqual(200);
+      expect(await json(user1)).toEqual({ id: 1, name: 'user1' });
+      expect(await json(user2)).toEqual({ id: expect.any(Number), name: 'user2' });
+    });
+
+    it('Should answer 401 on /api/me without a cookie or with an unknown one', async () => {
+      // Arrange
+      const app = createApp();
+
+      // Act
+      const without = await send(app, routes.me);
+      const unknown = await getMe(app, `${SESSION_COOKIE}=unknown`);
+
+      // Assert
+      expect(without.status).toEqual(401);
+      expect(await json(without)).toEqual({ error: 'No session' });
+      expect(unknown.status).toEqual(401);
+    });
+
+    it('Should renew the session on a new login: the previous one stops being valid', async () => {
+      // Arrange
+      const app = createApp();
+      const first = await logIn(app);
+
+      // Act
+      const second = await logIn(app, user1Credentials, first);
+
+      // Assert
+      expect(second).not.toEqual(first);
+      expect((await getMe(app, first)).status).toEqual(401);
+      expect((await getMe(app, second)).status).toEqual(200);
+    });
+
+    it('Should renew the session on a sign-up', async () => {
+      // Arrange
+      const app = createApp();
+      const first = await logIn(app);
+
+      // Act
+      const created = await send(app, routes.createAccount, { method: 'POST', body: newAccount, headers: { Cookie: first } });
+
+      // Assert
+      expect((await getMe(app, first)).status).toEqual(401);
+      expect(await json(await getMe(app, sessionCookie(created)))).toEqual({ id: expect.any(Number), name: 'user2' });
+    });
+
+    it('Should keep the session, and set no cookie, when a login or a sign-up fails', async () => {
+      // Arrange
+      const app = createApp();
+      const cookie = await logIn(app);
+      const headers = { Cookie: cookie };
+
+      // Act
+      const login = await send(app, routes.login, { method: 'POST', body: { name: 'user1', password: 'wrong' }, headers });
+      const created = await send(app, routes.createAccount, { method: 'POST', body: { name: 'user1', password: 'secret123' }, headers });
+
+      // Assert
+      expect(login.headers.get('Set-Cookie')).toBeNull();
+      expect(created.headers.get('Set-Cookie')).toBeNull();
+      expect((await getMe(app, cookie)).status).toEqual(200);
+    });
+
+    it('Should delete the session and the cookie on logout', async () => {
+      // Arrange
+      const app = createApp();
+      const cookie = await logIn(app);
+
+      // Act
+      const response = await logOut(app, cookie);
+
+      // Assert
+      expect(response.status).toEqual(200);
+      expect(await json(response)).toEqual(true);
+      expect(response.headers.get('Set-Cookie')).toMatch(new RegExp(`^${SESSION_COOKIE}=; Max-Age=0; Path=/`));
+      expect((await getMe(app, cookie)).status).toEqual(401);
+    });
+
+    it('Should log out with success a session that no longer exists, as after a restart of the mock', async () => {
+      // Arrange
+      // The cookie comes from another app, so this one has never heard of it
+      const cookie = await logIn(createApp());
+      const restarted = createApp();
+
+      // Act
+      const response = await logOut(restarted, cookie);
+
+      // Assert
+      expect(response.status).toEqual(200);
+      expect(await json(response)).toEqual(true);
+      expect(response.headers.get('Set-Cookie')).toContain('Max-Age=0');
+    });
+
+    it('Should log out with success without a cookie', async () => {
+      // Arrange
+      const app = createApp();
+
+      // Act
+      const response = await logOut(app);
+
+      // Assert
+      expect(response.status).toEqual(200);
+      expect(await json(response)).toEqual(true);
+    });
+
+    it('Should expire the session when a lifetime is set', async () => {
+      // Arrange
+      vi.useFakeTimers();
+      const app = createApp({ sessionTtlMs: 5000 });
+      const cookie = await logIn(app);
+
+      // Act
+      const before = await getMe(app, cookie);
+      await vi.advanceTimersByTimeAsync(5000);
+      const after = await getMe(app, cookie);
+
+      // Assert
+      expect(before.status).toEqual(200);
+      expect(after.status).toEqual(401);
+    });
+
+    it('Should forget the sessions on a reset', async () => {
+      // Arrange
+      const app = createApp({ enableReset: true });
+      const cookie = await logIn(app);
+
+      // Act
+      await send(app, routes.reset, { method: 'POST' });
+
+      // Assert
+      expect((await getMe(app, cookie)).status).toEqual(401);
+    });
+
+    it('Should give every app its own sessions', async () => {
+      // Arrange
+      const cookie = await logIn(createApp());
+
+      // Act
+      const response = await getMe(createApp(), cookie);
+
+      // Assert
+      expect(response.status).toEqual(401);
     });
   });
 
@@ -466,16 +655,14 @@ describe('app specs', () => {
       expect(afterwards).toEqual([]);
     });
 
-    it('Should delay the requests of /api/*, but not the preflight', async () => {
+    it('Should delay the requests of /api/*', async () => {
       // Arrange
       vi.useFakeTimers();
       vi.spyOn(Math, 'random').mockReturnValue(1);
       const app = createApp({ simulation: { ...noSimulation, maxDelayMs: 10_000 } });
-      const preflightHeaders = { Origin: 'http://localhost:5173', 'Access-Control-Request-Method': 'PUT' };
       let isAnswered = false;
 
       // Act
-      const preflight = await send(app, novemberUrl, { method: 'OPTIONS', headers: preflightHeaders });
       const pending = send(app, `${routes.years}?userId=1`).then((response) => {
         isAnswered = true;
         return response;
@@ -486,7 +673,6 @@ describe('app specs', () => {
       const response = await pending;
 
       // Assert
-      expect(preflight.status).toEqual(204);
       expect(isAnsweredBeforeTheDelay).toEqual(false);
       expect(response.status).toEqual(200);
     });

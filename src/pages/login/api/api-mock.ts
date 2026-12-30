@@ -1,6 +1,6 @@
 import * as model from './api-model';
 
-const baseUrl = `${import.meta.env.VITE_BASE_URL}/api/login`;
+const baseUrl = '/api/login';
 
 
 export const loginMock = async (credentials: model.UserCredentials): Promise<model.User | null> => {

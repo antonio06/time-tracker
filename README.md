@@ -6,7 +6,7 @@ A web application to track working hours per task across a monthly calendar, wit
 
 ## Features
 
-- 🔐 **Login and account creation** with protected routes
+- 🔐 **Login and account creation** with protected routes. The server keeps the session in an `HttpOnly` cookie, so reloading a page does not log you out (see [Sessions](#sessions))
 - 🔑 **Change password**: the signed-in user types the current password and the new one twice. A password set here or in create account needs at least 8 characters, and the new one has to differ from the current one
 - 📅 **Monthly calendar view** with one column per day of the month
 - 🗓️ **Month and year selectors** to navigate between months and years. The years come from the server: up to the current one, starting at the first one with tasks, and at the previous one at the latest
@@ -60,17 +60,17 @@ npx playwright install chromium
 
 ### 2. Configure environment variables
 
-Copy `.env-example` to `.env` and set the mock server URL:
+Copy `.env-example` to `.env`:
 
 ```bash
 VITE_IS_MOCK=true
-VITE_BASE_URL=http://localhost:3001
 ```
 
 | Variable | Values | Description |
 |---|---|---|
 | `VITE_IS_MOCK` | `true` / `false` | `true` uses the mock server. `false` uses the real API (not implemented yet) |
-| `VITE_BASE_URL` | URL | Base URL of the API, e.g. `http://localhost:3001` |
+
+The app has no URL of the API: it asks its own origin for `/api/...`, and the proxy of Vite (`vite.config.ts`, also used by `vite preview`) passes it on to `http://localhost:3001`, so there is no CORS and the session cookie is one of the app. `API_PROXY_TARGET`, set in the terminal that starts Vite, points the proxy somewhere else. A `VITE_BASE_URL` left in an old `.env` is ignored.
 
 > When `VITE_IS_MOCK=true`, the default month is **November 2026** to match the mock data. Otherwise, the current month is used.
 
@@ -103,7 +103,7 @@ The mock server can delay and fail its responses on purpose, to reproduce race c
 
 | Variable | Values | Effect |
 |---|---|---|
-| `MOCK_MAX_DELAY_MS` | A number above 0, e.g. `3000` | Every request to `/api/*` waits a random time between 0 and this value before it is handled. The `OPTIONS` preflight is not delayed |
+| `MOCK_MAX_DELAY_MS` | A number above 0, e.g. `3000` | Every request to `/api/*` waits a random time between 0 and this value before it is handled |
 | `MOCK_FAIL_RATE` | 0 to 1, e.g. `0.5` | Probability that `GET /api/dashboard` fails with a `500` and `{ "error": "Simulated failure" }`. It is applied after the delay, so the failure arrives late too |
 | `MOCK_SAVE_DELAY_MS` | A number above 0, e.g. `8000` | `PUT /api/dashboard` waits exactly this long before it is handled, and only that request. The data changes when the wait is over, so a `GET` sent meanwhile still gets the old month, which a random delay on every request can't reproduce. With a value above the timeout of the save (15 seconds), the server still saves after the page gave up waiting |
 
@@ -172,6 +172,7 @@ The workflow only reports the result. Blocking the merge is a repository setting
 │   │   ├── routes.ts
 │   │   ├── validations.ts        # Checks of the request bodies
 │   │   ├── years.ts              # Years that can be selected
+│   │   ├── sessions.ts           # Sessions of the users, in memory, with an optional lifetime
 │   │   ├── holidays.ts           # Spain's national holidays, one list per year (from the BOE)
 │   │   └── simulation.ts         # Optional random delay and failures (off by default), read from the environment
 │   └── tsconfig.json             # Type-check of the mock, without its specs
@@ -183,7 +184,8 @@ The workflow only reports the result. Blocking the merge is a repository setting
     │   ├── helpers/              # Date utilities (also weekends and holidays), the totals shared by the table and the Excel, the hours formatting, the latest-request tracker and the password rule
     │   └── model/                # Dashboard and holidays view models shared across pages
     ├── core/
-    │   └── router/               # Routes, router and ProtectedRoute
+    │   ├── router/               # Routes, router and ProtectedRoute
+    │   └── session/              # The session: its API calls (same anatomy as a page) and SessionGate
     ├── layouts/                  # AppLayout (header + alerts + content + footer)
     ├── pages/                    # One folder per page
     │   ├── login/
@@ -231,7 +233,7 @@ The UI never consumes API models directly. Data always goes through a mapper, so
 | `/change-password` | `ChangePasswordScene` | Protected |
 | `*` | `NotFoundScene` | Public |
 
-Protected routes are wrapped in `ProtectedRoute` (`src/core/router/protected-router.component.tsx`), which redirects to `/` when there is no logged-in user:
+Protected routes are wrapped in `ProtectedRoute` (`src/core/router/protected-router.component.tsx`), which redirects to `/` when there is no logged-in user. After a load of the page it first asks the server whether there is a session (see [Sessions](#sessions)):
 
 ```tsx
 <Route
@@ -244,7 +246,17 @@ The header (user name, link to change the password and logout) is only shown on 
 
 The router is a data router (`createBrowserRouter` and `RouterProvider`), which `useBlocker` needs to stop the browser's Back and Forward buttons (see [Saving model](#saving-model)).
 
-> The user is kept in memory only, so **reloading the page logs you out**.
+## Sessions
+
+A successful login or sign-up creates a session in the server and sets the `time_tracker_session` cookie (`HttpOnly`, `SameSite=Lax`, without `Max-Age`, so it goes when the browser closes). The session that the browser had stops being valid. The name has the app in it because on `localhost` the cookies are shared by every port. The mock does not set `Secure`, as it only runs on http: a real backend has to.
+
+- **Recovering it.** The user is kept in memory, and after a load of the page the private routes ask `GET /api/me` for it (`SessionGate`, in `src/core/session/`). Meanwhile they show "Checking session…", so the login doesn't flash. A `401` goes to the login; any other failure shows a message with **Retry**. The public routes (`/`, `/create-account` and the 404 page) never ask or wait, so `/` shows the login also with a valid session. An answer that arrives after leaving that screen is ignored.
+- **Logout.** The header calls `POST /api/logout` and the user only leaves once the server has answered: otherwise a reload would bring the session back. If it fails, or takes more than 15 seconds, the user stays in, with any unsaved changes, and an alert says so. The server answers with success also for a session that no longer exists, so one can always log out.
+- **While logging out** (`isLoggingOut` in `UserContext`), the time tracker can't be edited, saved or exported, and its status line says "Logging out…". It is in that context, and not in the page, because the page can be changed meanwhile: the answer is applied anyway. **In that case the alert of a failed logout is not shown**, as the header that asked for it is gone; the button of the new header is available again. The change password form is not blocked.
+- **Logging in while a logout is pending.** Back can lead to the login or to create account before the answer arrives. Until it does, neither form is sent, with Enter or with the button (`aria-disabled`), and both show "Logging out…": the late answer would throw out whoever had just logged in, and its `Set-Cookie` would delete the new cookie. When it ends, well or not, the forms work again with what was typed: after a logout, the header only navigates to the login from a private page.
+
+Until the next parts of [#4](https://github.com/antonio06/time-tracker/issues/4), the data endpoints don't require the session, and one that expires is only noticed on a reload.
+
 
 ## State management
 
@@ -252,7 +264,7 @@ Global state uses the React Context API. Each context is split into two files: `
 
 | Context | Hook | Provided in | Holds |
 |---|---|---|---|
-| `UserContext` | `useUserContext()` | `RouterComponent` (whole app) | Logged-in user `{ id, name }` |
+| `UserContext` | `useUserContext()` | `RouterComponent` (whole app) | Logged-in user `{ id, name }`, `isSessionKnown` (false after a load of the page, until something says who the user is or that there is none) and `isLoggingOut` |
 | `TimeContext` | `useTimeContext()` | `RouterComponent` (whole app) | Selected `month` (1–12) and `year`, shared by the time tracker and the yearly summary |
 | `UnsavedChangesContext` | `useUnsavedChangesContext()` | `TimeTrackerScene` | `isDirty` flag for unsaved changes (also as `hasUnsavedChanges()`, which reads it before the next render), and `isSaving` while a save is in flight |
 
@@ -274,7 +286,7 @@ UserProvider
         ├── TimeTrackerScene
         │   └── UnsavedChangesProvider
         │       └── AppLayout
-        │           ├── Header          ← asks for confirmation on logout if isDirty, and blocks it if isSaving
+        │           ├── Header          ← asks for confirmation on logout if isDirty, blocks it if isSaving, and publishes isLoggingOut
         │           └── TimeTrackerPage ← sets isDirty on any edit, resets it after a successful save,
         │                                 sets isSaving while saving, and guards the way to other routes:
         │                                 asks for confirmation if isDirty, and blocks it while saving
@@ -294,13 +306,13 @@ The time tracker page works like a document: every change is applied to local st
 
 Every load of the month (the one that runs when the month, the year or the user changes, and the reload after **Save**) goes through the same `loadedTrackerList` function, which registers itself in a `createLatestRequestTracker` (`common/helpers/request-helpers.ts`). Only the response of the latest load is applied: if the month or the year changed in the meantime, or a newer load started, the old response is ignored, and so is its error alert. The effect invalidates whatever is pending when its parameters change and when the page unmounts. The alerts about the save itself are not filtered: they say whether it was saved.
 
-Because **Save** replaces the whole month, saving a table that is empty or belongs to another month destroys data. The page keeps the state of the month on screen (`SheetStatus` in `time-tracker.business.ts`): `loading`, `ready`, `saving` or `error`. Only `ready` means that the tasks are the ones of the server for the month of the title, so it is the only state that allows editing, adding, deleting, saving and exporting:
+Because **Save** replaces the whole month, saving a table that is empty or belongs to another month destroys data. The page keeps the state of the month on screen (`SheetStatus` in `time-tracker.business.ts`): `loading`, `ready`, `saving` or `error`. Only `ready` means that the tasks are the ones of the server for the month of the title, so it is the only state that allows editing, adding, deleting, saving and exporting, and only while not logging out (`isSheetEditable`):
 
 - When the month, the year or the user changes, the table is cleared and the state goes back to `loading` while rendering, before anything is shown under the new title.
 - A failed load stays blocked, with a **Retry** button. The selectors, the links to other pages and logout keep working. **Retry** hides the alert of the failed load.
 - While saving, and until the reload that follows arrives, the month can be read but not edited, and the month and the year can't be changed.
 - While saving, the page can't be left either: the links to the yearly summary and to change the password, and the browser's Back and Forward buttons, stay on the page and show a warning, logout does nothing (its button is `aria-disabled` and says so in its name), and closing the tab asks for confirmation, also when there were no unsaved changes. Otherwise the request would have no owner: coming back before it ends could load the old month as `ready`, and saving it again would undo the first save. The result of the save is then always shown to the user.
-- Every navigation to another route goes through one `useBlocker` in the page, which refuses it while saving and asks first with unsaved changes. The logout clears the user before navigating, so the header decides on its own: it discards the changes and navigates in the same event, and the blocker reads that before any render (`hasUnsavedChanges`). Closing or reloading the tab is not a navigation of the router: `UnsavedChangesProvider` asks with `beforeunload`.
+- Every navigation to another route goes through one `useBlocker` in the page, which refuses it while saving and asks first with unsaved changes. The logout clears the user before navigating, so the header decides on its own: once the server has deleted the session, it discards the changes and navigates in the same event, and the blocker reads that before any render (`hasUnsavedChanges`). Closing or reloading the tab is not a navigation of the router: `UnsavedChangesProvider` asks with `beforeunload`.
 - The `PUT` gives up after 15 seconds (`AbortSignal.timeout`), so the block can't last forever. A timeout does not say whether the server saved, so it is not treated as a plain failure: the month goes back to `ready`, the changes stay on screen and unsaved, and the alert says they may or may not have been saved. Pressing **Save** again is safe, as the `PUT` replaces the whole month.
 - Changing the month or the year closes whatever alert is on screen, as it is about the month being left. A blocked change keeps the month and shows why.
 - Alerts have no timer, so the page closes the ones that stop being true: **Save** closes the previous one when it starts, and any local change closes the success message of the save. The Excel export closes nothing, as an error of the save still matters after it.
@@ -345,24 +357,27 @@ interface WorkedHoursModel {
 
 ## Mock API
 
-The mock server (`server-mock/`) runs on `http://localhost:3001` (or on `MOCK_PORT`, see below) with CORS enabled. Data is kept **in memory**: changes are lost when the server restarts. It can also delay and fail its responses on purpose, see [Simulate a slow or failing API](#4-simulate-a-slow-or-failing-api-optional).
+The mock server (`server-mock/`) runs on `http://localhost:3001` (or on `MOCK_PORT`, see below), without CORS headers, as the app reaches it through the proxy of Vite. Data and sessions are kept **in memory**: changes are lost when the server restarts. It can also delay and fail its responses on purpose, see [Simulate a slow or failing API](#4-simulate-a-slow-or-failing-api-optional).
 
 | Method | Endpoint | Body | Response |
 |---|---|---|---|
-| `POST` | `/api/login` | `{ name, password }` | `{ id, name }`, or `null` if credentials are wrong |
-| `POST` | `/api/create-account` | `{ name, password }` | `{ id, name }`. `400` if fields are missing or the password has fewer than 8 characters, `409` if the user already exists |
+| `POST` | `/api/login` | `{ name, password }` | `{ id, name }` and a new session cookie, or `null` if credentials are wrong (the session, if any, is kept) |
+| `GET` | `/api/me` | — | `{ id, name }` of the session. `401` with `{ error }` without a valid one |
+| `POST` | `/api/logout` | — | `true`, and deletes the session and the cookie. It succeeds also without a session, or with one that no longer exists |
+| `POST` | `/api/create-account` | `{ name, password }` | `{ id, name }` and a new session cookie. `400` if fields are missing or the password has fewer than 8 characters, `409` if the user already exists |
 | `POST` | `/api/change-password?userId=` | `{ currentPassword, newPassword }` | `true`. `400` with `{ error }` if `userId` or a password is missing, the current one is wrong, or the new one has fewer than 8 characters or is the current one; `404` if there is no user with that id. Nothing changes if it is rejected. A wrong current password is never a `401`, which is left for the sessions of [#4](https://github.com/antonio06/time-tracker/issues/4) |
 | `GET` | `/api/dashboard?userId=&monthId=&yearId=` | — | `DashboardModel[]` for that user and month |
 | `PUT` | `/api/dashboard?userId=&monthId=&yearId=` | `DashboardModel[]` | `true` / `false`. Replaces all tasks of that month (creates, updates and deletes). `400` with `{ error }`, without changing anything, if the body is not a list or a task has a `monthId` or `yearId` different from the query |
 | `GET` | `/api/summary?userId=&yearId=` | — | `DashboardModel[]` with every task of that user and year, used by the yearly summary. `400` if `userId` or `yearId` is missing or not an integer |
 | `GET` | `/api/years?userId=` | — | `number[]` with the years of the year selector, in ascending order and without gaps: from the first year with tasks (the previous year at the latest) to the current year of the server's clock. `400` if `userId` is missing or not an integer |
 | `GET` | `/api/holidays?yearId=` | — | `string[]` with Spain's common national holidays of that year as `"YYYY-MM-DD"`, in ascending order. Only the lists of 2025, 2026 and 2027 exist: `404` with `{ error }` for any other year, and `400` if `yearId` is missing or not an integer |
-| `POST` | `/api/test/reset` | — | `true`. Puts the data back as it was when the server started (`user1` and his tasks, no other account). **It only exists when the server is started with `MOCK_ENABLE_RESET=true`**, and answers `404` otherwise |
+| `POST` | `/api/test/reset` | — | `true`. Puts the data back as it was when the server started (`user1` and his tasks, no other account, no sessions). **It only exists when the server is started with `MOCK_ENABLE_RESET=true`**, and answers `404` otherwise |
 
-Two more environment variables, read when the server starts and unrelated to the simulation of delays and failures. Both are for the [end-to-end tests](#end-to-end-tests), which set them themselves:
+Three more environment variables, read when the server starts and unrelated to the simulation of delays and failures. The last two are for the [end-to-end tests](#end-to-end-tests), which set them themselves:
 
 | Variable | Effect |
 |---|---|
+| `MOCK_SESSION_TTL_MS` | How long a session lasts, from its creation (using it doesn't extend it). Off by default: a session lasts until the logout or a restart |
 | `MOCK_PORT` | Port of the server. It is `3001` if the variable is missing or if it is not a number. A number that is not a valid port (`-5`, `70000`) is not corrected: the server fails to start. The end-to-end tests use `3101`, so they never reach the mock of `npm run dev:all` |
 | `MOCK_ENABLE_RESET` | With `true`, registers `POST /api/test/reset`. Off by default, so a normal run has no way to wipe its data |
 
@@ -383,7 +398,7 @@ Example `GET /api/dashboard?userId=1&monthId=11&yearId=2026`:
 ]
 ```
 
-> ⚠️ The mock has no real authentication: any `userId` can be queried. A real backend needs tokens, hashed passwords and input validation.
+> ⚠️ The mock has no real authorization yet: any `userId` can be queried, with or without a session. A real backend needs tokens, hashed passwords and input validation.
 
 ## Testing
 
@@ -391,7 +406,7 @@ Unit tests cover the pure logic of the app:
 
 | Spec | Covers |
 |---|---|
-| `time-tracker.business.spec.ts` | Day labels for the Excel export header, editing the hours of a day (duplicated, missing and out-of-month days), the status message of the month, when the month or the year can't be changed, when the page can't be left (while saving), when leaving it is stopped (also with unsaved changes), the alert of a save that failed or timed out, which hours are valid (no negative numbers) and the options of the year selector (the years of the server plus the one on screen) |
+| `time-tracker.business.spec.ts` | Day labels for the Excel export header, editing the hours of a day (duplicated, missing and out-of-month days), the status message of the month (also while logging out), when it can be edited, when the month or the year can't be changed, when the page can't be left (while saving), when leaving it is stopped (also with unsaved changes), the alert of a save that failed or timed out, which hours are valid (no negative numbers) and the options of the year selector (the years of the server plus the one on screen) |
 | `load-status.component.spec.ts` | The status message stays in a live region in every state, and **Retry** is only offered after a failed load and with a retry action (rendered to a string with `react-dom/server`) |
 | `time-tracker.excel.spec.ts` | Excel workbook content and styles, file name and file download |
 | `time-tracker.mapper.spec.ts` | API model ⇄ view model mapping, also of the years and the holidays (a set of dates, empty if the response is not a list) |
@@ -403,7 +418,11 @@ Unit tests cover the pure logic of the app:
 | `time-helpers.spec.ts` | Days of the month, day labels, weekend detection, the key of a date (`YYYY-MM-DD`, from the local date) and the holidays: a holiday, and a non-working day (weekend or holiday, the same day counted once) |
 | `common-helpers.spec.ts` | Month names and hours formatting in `en-US` and `es-ES` (two decimals, half away from zero on the decimal value, no `-0.00`, no thousands separator), and that `formatHours` builds its formatter once, with the default locale of the runtime. `roundHours`: the same rounding rule as `formatHours` but returning a number, in any locale of the machine (no `-0`, no thousands separator) |
 | `request-helpers.spec.ts` | Latest-request tracker (`createLatestRequestTracker`): only the latest request counts, also when the responses arrive out of order, and invalidating the pending ones. `readJsonResponse`: an HTTP error becomes a rejection with the `error` of the body or the status. `isTimeoutError`: true for the reason of an `AbortSignal.timeout` that fired, false for a manual abort, a network or HTTP error and anything that is not an error |
-| `server-mock/src/app.spec.ts` | The endpoints of the mock, called in memory with `app.request()` (no port is opened): login, create account, dashboard (`GET`, `PUT` and its `400`), summary, years, holidays (and the `404` of a year without a list), change password and the reset, which only exists when enabled. Also that every `createApp()` has its own data, and the simulation: the failure of `GET /api/dashboard`, the pending `PUT` that leaves the old month visible, and the delay that does not reach the preflight (with fake timers) |
+| `server-mock/src/app.spec.ts` | The endpoints of the mock, called in memory with `app.request()` (no port is opened): login, create account, dashboard (`GET`, `PUT` and its `400`), summary, years, holidays (and the `404` of a year without a list), change password and the reset, which only exists when enabled. Also that every `createApp()` has its own data, and the simulation: the failure of `GET /api/dashboard`, the pending `PUT` that leaves the old month visible, and the delay (with fake timers). And the sessions: the cookie, its renewal, `/api/me`, the logout (also of a session that no longer exists), the lifetime and the reset |
+| `server-mock/src/sessions.spec.ts` | The session store: one token per session, deleting, clearing and expiring, and reading `MOCK_SESSION_TTL_MS` |
+| `session/api/api-mock.spec.ts` | `getMeMock` returns `null` on a `401` and rejects any other error; `logoutMock` posts and rejects a failure |
+| `session.mapper.spec.ts`, `session.business.spec.ts` | User API model → user of the context, and the messages of the session check |
+| `protected-router.component.spec.ts` | The page for a user, the session check when it is not known yet, neither of them when there is no user (rendered to a string with `react-dom/server`) |
 | `server-mock/src/simulation.spec.ts` | `readSimulation`: everything off without variables, a value that is not a number or is 0 or less leaves it off, a failure rate above 1 counts as 1, and it does not read `process.env` on its own |
 | `server-mock/src/validations.spec.ts` | The tasks of a `PUT` must belong to the month and the year of the query. A password needs at least 8 characters and to be a string. A password change needs both passwords, the right current one, checked first, and a new one long enough and different |
 | `server-mock/src/years.spec.ts` | Years that can be selected: without gaps, from the first one with tasks to the current one, always with the previous one |
@@ -411,8 +430,8 @@ Unit tests cover the pure logic of the app:
 | `server-mock/src/mock-data.spec.ts` | `getInitialWorkers`: `user1` with his tasks, the same data on every call, and a copy that nothing done to it can reach (what the reset of the end-to-end tests relies on) |
 | `alert.business.spec.ts` | ARIA role of an alert: `status` for a success message, `alert` for an error or a warning |
 | `alert.component.spec.ts` | Both live regions of `Alert` stay mounted and empty without a message, and the message goes into the one of its type. The close button has an accessible name, sits outside the regions and is only offered with a message (rendered to a string with `react-dom/server`) |
-| `header.component.spec.ts` | The logout is a button with an accessible name and its icon is decorative. While saving it is `aria-disabled` and its name says why; otherwise it has no `aria-disabled`. There is a link to change the password, marked with `aria-current` only on that page (rendered to a string with `react-dom/server`) |
-| `app-layout.spec.ts` | The slot of the alerts is before the content and outside `main`, which is what scrolls (rendered to a string with `react-dom/server`) |
+| `header.component.spec.ts` | The logout is a button with an accessible name and its icon is decorative. While saving or logging out it is `aria-disabled` and its name says why; otherwise it has no `aria-disabled`. There is a link to change the password, marked with `aria-current` only on that page (rendered to a string with `react-dom/server`) |
+| `app-layout.spec.ts` | The slot of the alerts is after the header, before the content and outside `main`, which is what scrolls (rendered to a string with `react-dom/server`) |
 | `unsaved-changes-provider.spec.ts` | `hasUnsavedChanges` returns the new value before the next render, as the logout and the route blocker need (rendered to a string with `react-dom/server`) |
 | `login.validations.spec.ts` | Login form validation |
 | `login.mapper.spec.ts` | User API model → view model, and login credentials view model → API model |
@@ -433,11 +452,12 @@ npm run test:run    # single run
 
 They drive the real app in Chromium with [Playwright](https://playwright.dev/), against the mock. They live in `e2e/`, in files that end in `.e2e.ts` (not `.spec.ts`, which Vitest picks up), and `npm run test:e2e` runs them. Download the browser once first: `npx playwright install chromium`.
 
-Nothing has to be started by hand. `playwright.config.ts` starts the mock on port 3101 (with `MOCK_ENABLE_RESET=true`), builds the app with `VITE_IS_MOCK=true` into `dist-e2e`, serves it on port 4173 and stops both when the run ends. The ports are not the ones of `npm run dev:all` (3001 and 5173), and an existing server is never reused, so the tests can't change the data of a mock you are using. The mock of the tests also gets `MOCK_MAX_DELAY_MS`, `MOCK_FAIL_RATE` and `MOCK_SAVE_DELAY_MS` set to `0` (off): the process would otherwise inherit the ones left in your terminal (see [Simulate a slow or failing API](#4-simulate-a-slow-or-failing-api-optional)) and tests with nothing wrong would fail. The app is built instead of run with the dev server because in development StrictMode loads everything twice, and Vite may reload the page when it finds `exceljs` (a dynamic import) in the middle of a test (this second one is deduced from how Vite works, not reproduced).
+Nothing has to be started by hand. `playwright.config.ts` starts the mock on port 3101 (with `MOCK_ENABLE_RESET=true`), builds the app with `VITE_IS_MOCK=true` into `dist-e2e`, serves it on port 4173 and stops both when the run ends. The ports are not the ones of `npm run dev:all` (3001 and 5173), and an existing server is never reused, so the tests can't change the data of a mock you are using. The mock of the tests also gets `MOCK_MAX_DELAY_MS`, `MOCK_FAIL_RATE`, `MOCK_SAVE_DELAY_MS` and `MOCK_SESSION_TTL_MS` set to `0` (off), and the preview gets `API_PROXY_TARGET` so that `/api` reaches that mock: the process would otherwise inherit the ones left in your terminal (see [Simulate a slow or failing API](#4-simulate-a-slow-or-failing-api-optional)) and tests with nothing wrong would fail. The app is built instead of run with the dev server because in development StrictMode loads everything twice, and Vite may reload the page when it finds `exceljs` (a dynamic import) in the middle of a test (this second one is deduced from how Vite works, not reproduced).
 
 | File | Covers |
 |---|---|
-| `access.e2e.ts` | Login (valid, wrong and empty), create account (valid, passwords that do not match, password too short, existing user), protected routes without a user, the 404 page, logout and that Back does not bring the session back |
+| `access.e2e.ts` | Login (valid, wrong and empty), create account (valid, passwords that do not match, password too short, existing user), protected routes without a user, the 404 page, logout and that Back does not bring the session back, and the `HttpOnly` cookie |
+| `session.e2e.ts` | A reload keeps the user, and not after a logout; the public routes show even when `/api/me` fails; a private one shows "Checking session…" (not the login) and offers **Retry**; a late answer is ignored; logging in again after a logout allows editing; logout of a forgotten session, a failed one, and the block while it is pending, also after changing page and on the login and create account forms |
 | `change-password.e2e.ts` | A change after which only the new password works, a wrong current password, the rules of the form (nothing is sent), the current password as the new one, a second submit while the first is pending, and the confirmation of leaving the time tracker by the header link with unsaved changes |
 | `time-tracker.e2e.ts` | The tasks and totals of a month, month and year selectors, weekends disabled, national holidays disabled (with their hours still shown and counted, also on a weekend, and per year), totals recalculated while typing, rounding to two decimals when leaving a cell, the arrow keys, **Save** and persistence, adding and deleting a task, the warning of changing month or year with unsaved changes, the confirmation of leaving by the link, the logout and Back with unsaved changes, and the name of the Excel file |
 | `yearly-summary.e2e.ts` | Total and average of 2026 and 2025 (the average without the holidays), a saved change (and not an unsaved one), and the way back keeping the year |
@@ -447,7 +467,7 @@ Nothing has to be started by hand. `playwright.config.ts` starts the mock on por
 How they are written:
 
 - **Selectors.** `getByRole`, `getByLabel` and `getByText`, so a test also fails when a control loses its accessible name. The exceptions are `getByPlaceholder` for the fields of the login and create account forms, which have a placeholder and no label, and CSS where a role gives no name. There are two such cases. The cards of the yearly summary are a `<dl>`: the role of a `<dt>` (`term`) takes no name from its content, so the label is found by its text and its value is the `<dd>` next to it (`locator('dl > div')` and `locator('dd')`). The options of the year selector are read all at once with `locator('option')`, to compare the whole list in one assertion.
-- **One worker, and a reset.** The mock keeps its data in memory, so the `test` of `e2e/support/test.ts` calls `POST /api/test/reset` before every test and they run one at a time. The user only lives in memory too, so every test logs in through the form.
+- **One worker, and a reset.** The mock keeps its data in memory, so the `test` of `e2e/support/test.ts` calls `POST /api/test/reset` before every test and they run one at a time. Every test also starts with a new browser context, without a session cookie, so it logs in through the form.
 - **Fixed locale.** The browser runs in `en-US`: the totals follow the language of the browser, so the expected numbers (`141.20`, `1859.20`…) don't depend on the machine. They are calculated from `server-mock/src/mock-data.ts` with the rules of the app, not copied from this README.
 - **Held and failed responses.** `page.route` holds a response until the test lets it through (`createGate`), or answers with an error. Playwright treats `aria-disabled` as disabled and would wait for the button, so a test that clicks an unavailable control, as a user can, uses `{ force: true }`.
 - **Dialogs.** The `window.confirm` of unsaved changes is answered with `answerNextDialog`, which gives back its message.
@@ -493,8 +513,27 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] A save that timed out can still reach the server after a newer one ([#39](https://github.com/antonio06/time-tracker/issues/39))
 - [ ] Recover a forgotten password with a temporary key sent by email ([#45](https://github.com/antonio06/time-tracker/issues/45))
 - [ ] The first end-to-end run on a cold machine times out and has to be repeated ([#50](https://github.com/antonio06/time-tracker/issues/50))
+- [ ] Redirect from the login and sign-up pages when there is already a session ([#54](https://github.com/antonio06/time-tracker/issues/54))
 
 ## Work log
+
+### 2026-12-28
+- Sessions in the mock, with an `HttpOnly` cookie, recovered after a reload (`feat/server-sessions`), part 1 of [#4](https://github.com/antonio06/time-tracker/issues/4). How it works is in [Sessions](#sessions). The issue stays open and its Backlog line stays: the API does not require the session yet (part 2) and a `401` is not handled (part 3).
+  - **Decisions** (Antonio): a failed logout keeps the user in, with an alert; `/` shows the login also with a session (redirecting is out of this part); only the private routes wait for `/api/me`; and `isLoggingOut` lives in `UserContext`. The plan had it in `UnsavedChangesContext`, which only the time tracker provides: changing page during a logout would have left a new page that allowed editing and saving.
+  - **Mock.** `sessions.ts`, `GET /api/me`, `POST /api/logout` and `MOCK_SESSION_TTL_MS`. The reset forgets the sessions. `cors()` is gone.
+  - **Same origin.** A proxy in `vite.config.ts`, the calls use `/api/...` and `VITE_BASE_URL` no longer exists. With the mock down, an error is now a status from the proxy instead of "Failed to fetch".
+  - **Client.** `src/core/session/` (new folder), `SessionGate` inside `ProtectedRoute`, the logout of the header and its alert, which `AlertSlotProvider` shows in the usual slot.
+  - **Review.** The `code-reviewer` found one error: going Back to the login during a slow logout and logging in again, the late answer threw the new user out and could delete their cookie. Fixed, as Antonio decided, by not sending the login and create account forms while logging out. Comparing the user when the answer arrives would not have saved the cookie. Found by reading the code, not reproduced in a browser.
+  - **Redirecting** from `/` and `/create-account` with a session was left for later ([#54](https://github.com/antonio06/time-tracker/issues/54)).
+  - **Tests.** 35 files and 310 unit tests (before, 30 and 272).
+  - **End-to-end.** Antonio ran them after the mock and the proxy: 60 of 60 on the first run (before, 59), with 29.4 s in the first test, close to its 30 s ([#50](https://github.com/antonio06/time-tracker/issues/50)). Then, on 2026-12-28, with the ones of the client (`session.e2e.ts`, 14): 74 of 74 on the first run, in 2.0 minutes.
+  - **Browser.** Antonio checked it in Chrome on 2026-12-30.
+    - A reload on `/time-tracker` keeps the session, and the cookie is `HttpOnly` and `SameSite=Lax`.
+    - With the network throttled to 3G, the logout shows "Logging out…" and blocks the table. Going Back, the login shows the message and the greyed button.
+    - With the server stopped, the logout fails with "Status 502", the user stays in and the unsaved change is kept. With the server running again, the logout works and `/time-tracker` leads to the login.
+    - With `MOCK_SESSION_TTL_MS=10000`, a reload after that time leads to the login.
+    - With `MOCK_SAVE_DELAY_MS=20000`, the `PUT` is canceled after 15 s and the alert shows. After a reload the change is saved, also through the proxy.
+  - Checks: `npm run lint`, `npm run test:run`, `npm run build` and `npm run typecheck:api-server` pass.
 
 ### 2026-12-23
 - The mock exports `createApp()` (`refactor/mock-create-app`), part 0 of [#4](https://github.com/antonio06/time-tracker/issues/4). It changes nothing for the user: it only lets the endpoints be tested in memory, with `app.request()` and no port, which the next parts (sessions and a protected API) need to test "no session → 401" per endpoint. [#4](https://github.com/antonio06/time-tracker/issues/4) stays open and its Backlog line stays.

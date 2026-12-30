@@ -10,9 +10,8 @@ interface Props {
 export const AppLayout: React.FC<Props> = ({ children, isLoggedIn }) => {
 	return (
 		<div className={classes.appLayout}>
-			{isLoggedIn && <Header />}
-			{/* Outside main, which is what scrolls */}
-			<AlertSlotProvider>
+			{/* The alerts go below the header and outside main, which is what scrolls */}
+			<AlertSlotProvider header={isLoggedIn && <Header />}>
 				<main className={classes.content}>
 					{children}
 				</main>
