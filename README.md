@@ -526,7 +526,13 @@ The full description of each item is in its GitHub issue. This list only has one
   - **Review.** The `code-reviewer` found one error: going Back to the login during a slow logout and logging in again, the late answer threw the new user out and could delete their cookie. Fixed, as Antonio decided, by not sending the login and create account forms while logging out. Comparing the user when the answer arrives would not have saved the cookie. Found by reading the code, not reproduced in a browser.
   - **Redirecting** from `/` and `/create-account` with a session was left for later ([#54](https://github.com/antonio06/time-tracker/issues/54)).
   - **Tests.** 35 files and 310 unit tests (before, 30 and 272).
-  - **End-to-end.** Antonio ran them after the mock and the proxy: 60 of 60 on the first run (before, 59), with 29.4 s in the first test, close to its 30 s ([#50](https://github.com/antonio06/time-tracker/issues/50)). The ones of the client (`session.e2e.ts`, 14) have not run yet.
+  - **End-to-end.** Antonio ran them after the mock and the proxy: 60 of 60 on the first run (before, 59), with 29.4 s in the first test, close to its 30 s ([#50](https://github.com/antonio06/time-tracker/issues/50)). Then, on 2026-12-28, with the ones of the client (`session.e2e.ts`, 14): 74 of 74 on the first run, in 2.0 minutes.
+  - **Browser.** Antonio checked it in Chrome on 2026-12-30.
+    - A reload on `/time-tracker` keeps the session, and the cookie is `HttpOnly` and `SameSite=Lax`.
+    - With the network throttled to 3G, the logout shows "Logging out…" and blocks the table. Going Back, the login shows the message and the greyed button.
+    - With the server stopped, the logout fails with "Status 502", the user stays in and the unsaved change is kept. With the server running again, the logout works and `/time-tracker` leads to the login.
+    - With `MOCK_SESSION_TTL_MS=10000`, a reload after that time leads to the login.
+    - With `MOCK_SAVE_DELAY_MS=20000`, the `PUT` is canceled after 15 s and the alert shows. After a reload the change is saved, also through the proxy.
   - Checks: `npm run lint`, `npm run test:run`, `npm run build` and `npm run typecheck:api-server` pass.
 
 ### 2026-12-23
