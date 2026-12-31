@@ -551,9 +551,14 @@ The full description of each item is in its GitHub issue. This list only has one
   - **Decisions** (Antonio): the two tabs are solved with the `X-Expected-User-Id` header, sent also on reads, instead of a key per session or only warning in the client; and a `PUT` authenticated on arrival is saved even if the session ends while it waits. Mine, approved with the plan: the holidays require the session but not the header, and until part 3 the message of the server says what to do on a `401`.
   - **Server.** `auth.ts`, protected by default. `userId` is gone from the URLs. A user that disappears while a `PUT` or a change of password waits is a `401`, instead of the `false` and the `404` that there were.
   - **Client.** Only the `api-mock.ts` of the three pages and `getSessionHeaders`: the pages and the signatures of the API did not change.
-  - **Tests.** 38 files and 347 unit tests (before, 35 and 310), and 3 end-to-end tests with two tabs in `session.e2e.ts`, **not run yet**.
+  - **Tests.** 38 files and 347 unit tests (before, 35 and 310), and 3 end-to-end tests with two tabs in `session.e2e.ts`.
+  - **End-to-end.** Antonio ran them on 2026-12-30: 77 of 77 on the first run (before, 74), in 2.4 minutes.
+  - **Browser.** Antonio checked it in Chrome on 2026-12-31.
+    - Two tabs, reading: with `user1` in tab A and the session of `user2`, changing month in A shows the alert of another user, an empty table, the buttons disabled and **Retry**. After logging in as `user1` in tab B, **Retry** loads the month.
+    - Two tabs, saving: with the session of `user2`, **Save** in A is rejected with the same alert and the change is kept. After logging in as `user1` in B, **Save** works.
+    - With `MOCK_SESSION_TTL_MS=20000`, **Save** after the session expired shows "Your session has ended…" and keeps the change. After logging in on B, **Save** works.
   - **Review.** The `code-reviewer` found no errors of behavior. Its two warnings, both about the documentation, were applied: the `new-page` skill did not mention the list of endpoints without the header, and `auth.ts` was missing from [Project structure](#project-structure). There was no second review.
-  - **Found on the way**, recorded and not fixed: the logout of an outdated tab closes the session of the other user ([#56](https://github.com/antonio06/time-tracker/issues/56)), and that tab keeps showing the previous user ([#57](https://github.com/antonio06/time-tracker/issues/57)). Both are deduced from the code, not reproduced in a browser.
+  - **Found on the way**, recorded and not fixed: the logout of an outdated tab closes the session of the other user ([#56](https://github.com/antonio06/time-tracker/issues/56)), and that tab keeps showing the previous user ([#57](https://github.com/antonio06/time-tracker/issues/57)). Both were deduced from the code. [#57](https://github.com/antonio06/time-tracker/issues/57) was then seen in the browser check above: tab A still showed `user1` in the header with the session of `user2`. [#56](https://github.com/antonio06/time-tracker/issues/56) has not been reproduced.
   - Checks: `npm run lint`, `npm run test:run`, `npm run build` and `npm run typecheck:api-server` pass.
 
 ### 2026-12-28
