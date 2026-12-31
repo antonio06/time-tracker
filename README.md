@@ -166,6 +166,7 @@ The workflow only reports the result. Blocking the merge is a repository setting
 │   ├── src/
 │   │   ├── index.ts              # Starts the server: the port and the options of the app
 │   │   ├── app.ts                # `createApp()`: the endpoints, with their own data on every call
+│   │   ├── auth.ts               # Session required by default, and the check of the expected user
 │   │   ├── mock-data.ts          # Initial data (user1) and a fresh copy of it
 │   │   ├── api-model.ts
 │   │   ├── mappers.ts
@@ -255,7 +256,30 @@ A successful login or sign-up creates a session in the server and sets the `time
 - **While logging out** (`isLoggingOut` in `UserContext`), the time tracker can't be edited, saved or exported, and its status line says "Logging out…". It is in that context, and not in the page, because the page can be changed meanwhile: the answer is applied anyway. **In that case the alert of a failed logout is not shown**, as the header that asked for it is gone; the button of the new header is available again. The change password form is not blocked.
 - **Logging in while a logout is pending.** Back can lead to the login or to create account before the answer arrives. Until it does, neither form is sent, with Enter or with the button (`aria-disabled`), and both show "Logging out…": the late answer would throw out whoever had just logged in, and its `Set-Cookie` would delete the new cookie. When it ends, well or not, the forms work again with what was typed: after a logout, the header only navigates to the login from a private page.
 
-Until the next parts of [#4](https://github.com/antonio06/time-tracker/issues/4), the data endpoints don't require the session, and one that expires is only noticed on a reload.
+### Protected API
+
+Every endpoint under `/api` needs a session, except login, create account, logout and the reset of the tests. The protection is the default (`server-mock/src/auth.ts`): a new endpoint, or a path that does not exist, is a `401` unless it is added to the list of public ones. The check runs before the handler, so nothing is validated, read or changed without a session. The user is always the one of the session: a `userId` in the URL is ignored.
+
+A request is authenticated when it arrives. A logout or a reset while a `PUT` is waiting (`MOCK_SAVE_DELAY_MS`) does not stop it; only if the user itself is gone when the wait ends it is a `401`.
+
+### Two tabs
+
+The cookie is shared by every tab. If one shows `user1` and another logs in as `user2`, the requests of the first one carry the session of `user2`: a **Save** would replace the month of `user2` with the one of `user1`, and a change of month would show the hours of `user2` as if they were of `user1`.
+
+So every request with data of a user also says which user the app believes it is, in the `X-Expected-User-Id` header (`getSessionHeaders`). The header never selects any data: if it is not the user of the session, the request is a `409` and nothing is read or changed. Without the header it is a `400`, also for reads, and also for a new endpoint. Only `GET /api/me`, which is how the app learns who the user is, and `GET /api/holidays`, which has no data of users, don't ask for it.
+
+In the old tab:
+
+- A change of month or year empties the table and the month can't be loaded: no tasks, no editing, an alert and **Retry**.
+- The yearly summary shows dashes, the alert and **Retry**.
+- The year selector keeps the years that it already had.
+- **Save** and the change of password fail, and nothing changes.
+
+Logging in as `user1` again in another tab makes everything work, with no reload. The logout of the old tab is not guarded: it closes the session of `user2`.
+
+### A session that ends
+
+A session ends with a restart of the mock, after `MOCK_SESSION_TTL_MS` or with a logout in another tab. Until [#4](https://github.com/antonio06/time-tracker/issues/4) handles the `401`, the next request fails and its alert shows the message of the server: "Your session has ended. Log in again in another tab, then retry". Unsaved changes stay on screen, and after logging in on another tab (`/` shows the login) **Save** works. Reloading the page leads to the login and loses them. A restart of the mock also forgets the new accounts.
 
 
 ## State management
@@ -359,17 +383,19 @@ interface WorkedHoursModel {
 
 The mock server (`server-mock/`) runs on `http://localhost:3001` (or on `MOCK_PORT`, see below), without CORS headers, as the app reaches it through the proxy of Vite. Data and sessions are kept **in memory**: changes are lost when the server restarts. It can also delay and fail its responses on purpose, see [Simulate a slow or failing API](#4-simulate-a-slow-or-failing-api-optional).
 
+Only login, create account, logout and the reset are public. The rest answer `401` with `{ error }` without a valid session, and use the user of the session. Those marked with † also need the `X-Expected-User-Id` header: `400` without it and `409` if it is another user (see [Two tabs](#two-tabs)).
+
 | Method | Endpoint | Body | Response |
 |---|---|---|---|
 | `POST` | `/api/login` | `{ name, password }` | `{ id, name }` and a new session cookie, or `null` if credentials are wrong (the session, if any, is kept) |
-| `GET` | `/api/me` | — | `{ id, name }` of the session. `401` with `{ error }` without a valid one |
+| `GET` | `/api/me` | — | `{ id, name }` of the session |
 | `POST` | `/api/logout` | — | `true`, and deletes the session and the cookie. It succeeds also without a session, or with one that no longer exists |
 | `POST` | `/api/create-account` | `{ name, password }` | `{ id, name }` and a new session cookie. `400` if fields are missing or the password has fewer than 8 characters, `409` if the user already exists |
-| `POST` | `/api/change-password?userId=` | `{ currentPassword, newPassword }` | `true`. `400` with `{ error }` if `userId` or a password is missing, the current one is wrong, or the new one has fewer than 8 characters or is the current one; `404` if there is no user with that id. Nothing changes if it is rejected. A wrong current password is never a `401`, which is left for the sessions of [#4](https://github.com/antonio06/time-tracker/issues/4) |
-| `GET` | `/api/dashboard?userId=&monthId=&yearId=` | — | `DashboardModel[]` for that user and month |
-| `PUT` | `/api/dashboard?userId=&monthId=&yearId=` | `DashboardModel[]` | `true` / `false`. Replaces all tasks of that month (creates, updates and deletes). `400` with `{ error }`, without changing anything, if the body is not a list or a task has a `monthId` or `yearId` different from the query |
-| `GET` | `/api/summary?userId=&yearId=` | — | `DashboardModel[]` with every task of that user and year, used by the yearly summary. `400` if `userId` or `yearId` is missing or not an integer |
-| `GET` | `/api/years?userId=` | — | `number[]` with the years of the year selector, in ascending order and without gaps: from the first year with tasks (the previous year at the latest) to the current year of the server's clock. `400` if `userId` is missing or not an integer |
+| `POST` | `/api/change-password` † | `{ currentPassword, newPassword }` | `true`. `400` with `{ error }` if a password is missing, the current one is wrong, or the new one has fewer than 8 characters or is the current one. Nothing changes if it is rejected. A wrong current password is never a `401`, which is only for the session |
+| `GET` | `/api/dashboard?monthId=&yearId=` † | — | `DashboardModel[]` for that month |
+| `PUT` | `/api/dashboard?monthId=&yearId=` † | `DashboardModel[]` | `true`. Replaces all tasks of that month (creates, updates and deletes). `400` with `{ error }`, without changing anything, if the body is not a list or a task has a `monthId` or `yearId` different from the query |
+| `GET` | `/api/summary?yearId=` † | — | `DashboardModel[]` with every task of that year, used by the yearly summary. `400` if `yearId` is missing or not an integer |
+| `GET` | `/api/years` † | — | `number[]` with the years of the year selector, in ascending order and without gaps: from the first year with tasks (the previous year at the latest) to the current year of the server's clock |
 | `GET` | `/api/holidays?yearId=` | — | `string[]` with Spain's common national holidays of that year as `"YYYY-MM-DD"`, in ascending order. Only the lists of 2025, 2026 and 2027 exist: `404` with `{ error }` for any other year, and `400` if `yearId` is missing or not an integer |
 | `POST` | `/api/test/reset` | — | `true`. Puts the data back as it was when the server started (`user1` and his tasks, no other account, no sessions). **It only exists when the server is started with `MOCK_ENABLE_RESET=true`**, and answers `404` otherwise |
 
@@ -381,7 +407,7 @@ Three more environment variables, read when the server starts and unrelated to t
 | `MOCK_PORT` | Port of the server. It is `3001` if the variable is missing or if it is not a number. A number that is not a valid port (`-5`, `70000`) is not corrected: the server fails to start. The end-to-end tests use `3101`, so they never reach the mock of `npm run dev:all` |
 | `MOCK_ENABLE_RESET` | With `true`, registers `POST /api/test/reset`. Off by default, so a normal run has no way to wipe its data |
 
-Example `GET /api/dashboard?userId=1&monthId=11&yearId=2026`:
+Example `GET /api/dashboard?monthId=11&yearId=2026`, with the session of `user1`:
 
 ```json
 [
@@ -398,7 +424,7 @@ Example `GET /api/dashboard?userId=1&monthId=11&yearId=2026`:
 ]
 ```
 
-> ⚠️ The mock has no real authorization yet: any `userId` can be queried, with or without a session. A real backend needs tokens, hashed passwords and input validation.
+> ⚠️ The mock is not a real backend: passwords are stored as plain text, there is no limit of login attempts, the cookie has no `Secure` and the body of a `PUT` is barely validated.
 
 ## Testing
 
@@ -417,8 +443,9 @@ Unit tests cover the pure logic of the app:
 | `totals-helpers.spec.ts` | Totals per task, per day and per month, shared by the table and the Excel export |
 | `time-helpers.spec.ts` | Days of the month, day labels, weekend detection, the key of a date (`YYYY-MM-DD`, from the local date) and the holidays: a holiday, and a non-working day (weekend or holiday, the same day counted once) |
 | `common-helpers.spec.ts` | Month names and hours formatting in `en-US` and `es-ES` (two decimals, half away from zero on the decimal value, no `-0.00`, no thousands separator), and that `formatHours` builds its formatter once, with the default locale of the runtime. `roundHours`: the same rounding rule as `formatHours` but returning a number, in any locale of the machine (no `-0`, no thousands separator) |
-| `request-helpers.spec.ts` | Latest-request tracker (`createLatestRequestTracker`): only the latest request counts, also when the responses arrive out of order, and invalidating the pending ones. `readJsonResponse`: an HTTP error becomes a rejection with the `error` of the body or the status. `isTimeoutError`: true for the reason of an `AbortSignal.timeout` that fired, false for a manual abort, a network or HTTP error and anything that is not an error |
-| `server-mock/src/app.spec.ts` | The endpoints of the mock, called in memory with `app.request()` (no port is opened): login, create account, dashboard (`GET`, `PUT` and its `400`), summary, years, holidays (and the `404` of a year without a list), change password and the reset, which only exists when enabled. Also that every `createApp()` has its own data, and the simulation: the failure of `GET /api/dashboard`, the pending `PUT` that leaves the old month visible, and the delay (with fake timers). And the sessions: the cookie, its renewal, `/api/me`, the logout (also of a session that no longer exists), the lifetime and the reset |
+| `request-helpers.spec.ts` | Latest-request tracker (`createLatestRequestTracker`): only the latest request counts, also when the responses arrive out of order, and invalidating the pending ones. `readJsonResponse`: an HTTP error becomes a rejection with the `error` of the body or the status. `isTimeoutError`: true for the reason of an `AbortSignal.timeout` that fired, false for a manual abort, a network or HTTP error and anything that is not an error. `getSessionHeaders`: the header with the expected user |
+| `time-tracker/api/api-mock.spec.ts`, `yearly-summary/api/api-mock.spec.ts`, `change-password/api/api-mock.spec.ts` | No `userId` in the URL: the requests for data of a user carry it in the header, and the holidays don't |
+| `server-mock/src/app.spec.ts` | The endpoints of the mock, called in memory with `app.request()` (no port is opened): login, create account, dashboard (`GET`, `PUT` and its `400`), summary, years, holidays (and the `404` of a year without a list), change password and the reset, which only exists when enabled. Also that every `createApp()` has its own data, and the simulation: the failure of `GET /api/dashboard`, the pending `PUT` that leaves the old month visible, and the delay (with fake timers). And the sessions: the cookie, its renewal, `/api/me`, the logout (also of a session that no longer exists), the lifetime and the reset. And the protection: `401` on every endpoint without a session or with an expired one, also on a path that does not exist, and before looking at the body; the `409` and the `400` of the header; the data of another user can't be read or changed by sending their `userId`; and a user that disappears during a request |
 | `server-mock/src/sessions.spec.ts` | The session store: one token per session, deleting, clearing and expiring, and reading `MOCK_SESSION_TTL_MS` |
 | `session/api/api-mock.spec.ts` | `getMeMock` returns `null` on a `401` and rejects any other error; `logoutMock` posts and rejects a failure |
 | `session.mapper.spec.ts`, `session.business.spec.ts` | User API model → user of the context, and the messages of the session check |
@@ -457,7 +484,7 @@ Nothing has to be started by hand. `playwright.config.ts` starts the mock on por
 | File | Covers |
 |---|---|
 | `access.e2e.ts` | Login (valid, wrong and empty), create account (valid, passwords that do not match, password too short, existing user), protected routes without a user, the 404 page, logout and that Back does not bring the session back, and the `HttpOnly` cookie |
-| `session.e2e.ts` | A reload keeps the user, and not after a logout; the public routes show even when `/api/me` fails; a private one shows "Checking session…" (not the login) and offers **Retry**; a late answer is ignored; logging in again after a logout allows editing; logout of a forgotten session, a failed one, and the block while it is pending, also after changing page and on the login and create account forms |
+| `session.e2e.ts` | A reload keeps the user, and not after a logout; the public routes show even when `/api/me` fails; a private one shows "Checking session…" (not the login) and offers **Retry**; a late answer is ignored; logging in again after a logout allows editing; logout of a forgotten session, a failed one, and the block while it is pending, also after changing page and on the login and create account forms. With two tabs: another user logs in and the old tab can't save over their month or show their data; and after the session is gone, the changes stay and are saved once logged in again |
 | `change-password.e2e.ts` | A change after which only the new password works, a wrong current password, the rules of the form (nothing is sent), the current password as the new one, a second submit while the first is pending, and the confirmation of leaving the time tracker by the header link with unsaved changes |
 | `time-tracker.e2e.ts` | The tasks and totals of a month, month and year selectors, weekends disabled, national holidays disabled (with their hours still shown and counted, also on a weekend, and per year), totals recalculated while typing, rounding to two decimals when leaving a cell, the arrow keys, **Save** and persistence, adding and deleting a task, the warning of changing month or year with unsaved changes, the confirmation of leaving by the link, the logout and Back with unsaved changes, and the name of the Excel file |
 | `yearly-summary.e2e.ts` | Total and average of 2026 and 2025 (the average without the holidays), a saved change (and not an unsaved one), and the way back keeping the year |
@@ -514,8 +541,25 @@ The full description of each item is in its GitHub issue. This list only has one
 - [ ] Recover a forgotten password with a temporary key sent by email ([#45](https://github.com/antonio06/time-tracker/issues/45))
 - [ ] The first end-to-end run on a cold machine times out and has to be repeated ([#50](https://github.com/antonio06/time-tracker/issues/50))
 - [ ] Redirect from the login and sign-up pages when there is already a session ([#54](https://github.com/antonio06/time-tracker/issues/54))
+- [ ] Logging out from an outdated tab closes the session of another user ([#56](https://github.com/antonio06/time-tracker/issues/56))
+- [ ] A tab keeps showing the previous user after another one logs in ([#57](https://github.com/antonio06/time-tracker/issues/57))
 
 ## Work log
+
+### 2026-12-30
+- The API requires the session and takes the user from it (`feat/protect-api`), part 2 of [#4](https://github.com/antonio06/time-tracker/issues/4). How it works is in [Protected API](#protected-api), [Two tabs](#two-tabs) and [A session that ends](#a-session-that-ends). The issue stays open and its Backlog line stays: a `401` is not handled yet (part 3).
+  - **Decisions** (Antonio): the two tabs are solved with the `X-Expected-User-Id` header, sent also on reads, instead of a key per session or only warning in the client; and a `PUT` authenticated on arrival is saved even if the session ends while it waits. Mine, approved with the plan: the holidays require the session but not the header, and until part 3 the message of the server says what to do on a `401`.
+  - **Server.** `auth.ts`, protected by default. `userId` is gone from the URLs. A user that disappears while a `PUT` or a change of password waits is a `401`, instead of the `false` and the `404` that there were.
+  - **Client.** Only the `api-mock.ts` of the three pages and `getSessionHeaders`: the pages and the signatures of the API did not change.
+  - **Tests.** 38 files and 347 unit tests (before, 35 and 310), and 3 end-to-end tests with two tabs in `session.e2e.ts`.
+  - **End-to-end.** Antonio ran them on 2026-12-30: 77 of 77 on the first run (before, 74), in 2.4 minutes.
+  - **Browser.** Antonio checked it in Chrome on 2026-12-31.
+    - Two tabs, reading: with `user1` in tab A and the session of `user2`, changing month in A shows the alert of another user, an empty table, the buttons disabled and **Retry**. After logging in as `user1` in tab B, **Retry** loads the month.
+    - Two tabs, saving: with the session of `user2`, **Save** in A is rejected with the same alert and the change is kept. After logging in as `user1` in B, **Save** works.
+    - With `MOCK_SESSION_TTL_MS=20000`, **Save** after the session expired shows "Your session has ended…" and keeps the change. After logging in on B, **Save** works.
+  - **Review.** The `code-reviewer` found no errors of behavior. Its two warnings, both about the documentation, were applied: the `new-page` skill did not mention the list of endpoints without the header, and `auth.ts` was missing from [Project structure](#project-structure). There was no second review.
+  - **Found on the way**, recorded and not fixed: the logout of an outdated tab closes the session of the other user ([#56](https://github.com/antonio06/time-tracker/issues/56)), and that tab keeps showing the previous user ([#57](https://github.com/antonio06/time-tracker/issues/57)). Both were deduced from the code. [#57](https://github.com/antonio06/time-tracker/issues/57) was then seen in the browser check above: tab A still showed `user1` in the header with the session of `user2`. [#56](https://github.com/antonio06/time-tracker/issues/56) has not been reproduced.
+  - Checks: `npm run lint`, `npm run test:run`, `npm run build` and `npm run typecheck:api-server` pass.
 
 ### 2026-12-28
 - Sessions in the mock, with an `HttpOnly` cookie, recovered after a reload (`feat/server-sessions`), part 1 of [#4](https://github.com/antonio06/time-tracker/issues/4). How it works is in [Sessions](#sessions). The issue stays open and its Backlog line stays: the API does not require the session yet (part 2) and a `401` is not handled (part 3).

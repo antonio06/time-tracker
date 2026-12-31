@@ -1,6 +1,19 @@
-import { createLatestRequestTracker, isTimeoutError, readJsonResponse } from './request-helpers';
+import { createLatestRequestTracker, getSessionHeaders, isTimeoutError, readJsonResponse } from './request-helpers';
 
 describe('request helpers specs', () => {
+  describe('getSessionHeaders', () => {
+    it('Should say which user the client expects the session to be of', () => {
+      // Arrange
+      const userId = 7;
+
+      // Act
+      const result = getSessionHeaders(userId);
+
+      // Assert
+      expect(result).toEqual({ 'X-Expected-User-Id': '7' });
+    });
+  });
+
   describe('isTimeoutError', () => {
     it('Should recognize the reason of an AbortSignal.timeout that fired', async () => {
       // Arrange

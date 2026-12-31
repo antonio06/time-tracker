@@ -15,6 +15,12 @@ export const readJsonResponse = async <T>(response: Response): Promise<T> => {
   return response.json();
 };
 
+// For every request with data of a user. The server takes the user from the session cookie, not from this:
+// it only rejects the request if the session is of someone else, after a login in another tab of the browser
+export const getSessionHeaders = (userId: number): Record<string, string> => ({
+  'X-Expected-User-Id': String(userId),
+});
+
 // True when an AbortSignal.timeout() fired. Aborting only cuts the wait of the client: it does not
 // say whether the server handled the request, so the caller can't take it for a success or a failure
 export const isTimeoutError = (error: unknown): boolean => (

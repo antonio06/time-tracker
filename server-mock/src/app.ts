@@ -10,6 +10,7 @@ import { getPasswordChangeError, isDashboardOfPeriod, isPasswordChange, isPasswo
 import { getUserYears } from './years';
 import { getHolidays } from './holidays';
 import { createSessionStore } from './sessions';
+import { answerSessionEnded, createRequireSession, type AppEnv } from './auth';
 
 // The name has the app in it: on localhost the cookies are shared by every port
 export const SESSION_COOKIE = 'time_tracker_session';
@@ -34,7 +35,7 @@ const defaultOptions: AppOptions = { simulation: noSimulation, enableReset: fals
 
 // Every app has its own data and sessions, so a test (or a restart of the server) starts from the initial one
 // and nothing done to one app reaches another
-export const createApp = (options: Partial<AppOptions> = {}): Hono => {
+export const createApp = (options: Partial<AppOptions> = {}): Hono<AppEnv> => {
   const { simulation, enableReset, logRequests, sessionTtlMs } = { ...defaultOptions, ...options };
 
   let workerDataListCopy: model.Worker[] = getInitialWorkers();
@@ -49,7 +50,18 @@ export const createApp = (options: Partial<AppOptions> = {}): Hono => {
     setCookie(context, SESSION_COOKIE, sessions.create(userId), sessionCookieOptions);
   };
 
-  const app = new Hono();
+  const findWorker = (userId: number): model.Worker | undefined => (
+    workerDataListCopy.find(user => user.id === userId)
+  );
+
+  // The user of the session cookie, if the session is alive and the user still exists
+  const getSessionUserId = (context: Context): number | undefined => {
+    const token = getCookie(context, SESSION_COOKIE);
+    const userId = token ? sessions.getUserId(token) : undefined;
+    return userId === undefined ? undefined : findWorker(userId)?.id;
+  };
+
+  const app = new Hono<AppEnv>();
 
   if (logRequests) {
     app.use(logger());
@@ -57,10 +69,12 @@ export const createApp = (options: Partial<AppOptions> = {}): Hono => {
 
   // No CORS headers: the app reaches the API through the proxy of Vite, on its own origin
 
-  // Off by default. The failure goes after the delay so it also arrives late
+  // The simulation is off by default. The failure goes after the delay so it also arrives late
   if (simulation.maxDelayMs > 0) {
     app.use('/api/*', createRandomDelay(simulation.maxDelayMs));
   }
+  // Protected by default (see auth.ts), and before any handler: nothing is read or changed without a session
+  app.use('/api/*', createRequireSession(getSessionUserId));
   if (simulation.failRate > 0) {
     app.get(routes.baseUrl, createRandomFailure(simulation.failRate));
   }
@@ -83,11 +97,9 @@ export const createApp = (options: Partial<AppOptions> = {}): Hono => {
 
   // The user of the session, for the app to recover it after a reload
   app.get(routes.me, (context) => {
-    const token = getCookie(context, SESSION_COOKIE);
-    const userId = token ? sessions.getUserId(token) : undefined;
-    const worker = workerDataListCopy.find(user => user.id === userId);
+    const worker = findWorker(context.get('userId'));
     if (!worker) {
-      return context.json({ error: 'No session' }, 401);
+      return answerSessionEnded(context);
     }
     return context.json(mapWorkerToUser(worker));
   });
@@ -106,7 +118,7 @@ export const createApp = (options: Partial<AppOptions> = {}): Hono => {
   app.get(routes.baseUrl, (context) => {
     const monthId = Number(context.req.query('monthId'));
     const yearId = Number(context.req.query('yearId'));
-    const userId = Number(context.req.query('userId'));
+    const userId = context.get('userId');
 
     const filteredData = workerDataListCopy.filter(user => user.id === userId).flatMap(user => user.dashboard.filter(task => task.monthId === monthId && task.yearId === yearId));
     return context.json(filteredData);
@@ -116,31 +128,30 @@ export const createApp = (options: Partial<AppOptions> = {}): Hono => {
     const updatedDashboard = await context.req.json<unknown>();
     const monthId = Number(context.req.query('monthId'));
     const yearId = Number(context.req.query('yearId'));
-    const userId = Number(context.req.query('userId'));
+    const userId = context.get('userId');
+    // Looked for after the waits (the body, the simulated delay): a reset can have removed the user meanwhile
+    const worker = findWorker(userId);
+    if (!worker) {
+      return answerSessionEnded(context);
+    }
     // Checked before touching the data: a rejected request must not delete anything
     if (!isDashboardOfPeriod(updatedDashboard, monthId, yearId)) {
       return context.json({ error: `Every task must belong to month ${monthId} of ${yearId}` }, 400);
     }
-    const workerDataCopy = workerDataListCopy.find(user => user.id === userId);
-    if (!workerDataCopy) {
-      return context.json(false);
-    }
 
-    workerDataCopy.dashboard = workerDataCopy.dashboard.filter(task => task.monthId !== monthId || task.yearId !== yearId);
-    workerDataCopy.dashboard = [...workerDataCopy.dashboard, ...updatedDashboard];
-    workerDataListCopy = workerDataListCopy.map(u => u.id === userId ? workerDataCopy : u);
+    const otherMonths = worker.dashboard.filter(task => task.monthId !== monthId || task.yearId !== yearId);
+    workerDataListCopy = workerDataListCopy.map(user => user.id === userId ? { ...user, dashboard: [...otherMonths, ...updatedDashboard] } : user);
     return context.json(true);
   });
 
   // Every task of the year, for the yearly summary
   app.get(routes.summary, (context) => {
     const yearIdParam = context.req.query('yearId');
-    const userIdParam = context.req.query('userId');
     const yearId = Number(yearIdParam);
-    const userId = Number(userIdParam);
+    const userId = context.get('userId');
 
-    if (!yearIdParam || !userIdParam || !Number.isInteger(yearId) || !Number.isInteger(userId)) {
-      return context.json({ error: 'yearId and userId are required' }, 400);
+    if (!yearIdParam || !Number.isInteger(yearId)) {
+      return context.json({ error: 'yearId is required' }, 400);
     }
 
     const filteredData = workerDataListCopy.filter(user => user.id === userId).flatMap(user => user.dashboard.filter(task => task.yearId === yearId));
@@ -149,13 +160,7 @@ export const createApp = (options: Partial<AppOptions> = {}): Hono => {
 
   // The years the user can select in the time tracker
   app.get(routes.years, (context) => {
-    const userIdParam = context.req.query('userId');
-    const userId = Number(userIdParam);
-
-    if (!userIdParam || !Number.isInteger(userId)) {
-      return context.json({ error: 'userId is required' }, 400);
-    }
-
+    const userId = context.get('userId');
     const dashboard = workerDataListCopy.filter(user => user.id === userId).flatMap(user => user.dashboard);
     return context.json(getUserYears(dashboard, new Date().getFullYear()));
   });
@@ -202,20 +207,15 @@ export const createApp = (options: Partial<AppOptions> = {}): Hono => {
 
   // A wrong current password is a 400, not a 401: it says nothing about the session of the user
   app.post(routes.changePassword, async (context) => {
-    const userIdParam = context.req.query('userId');
-    const userId = Number(userIdParam);
     const change = await context.req.json<unknown>();
-
-    if (!userIdParam || !Number.isInteger(userId)) {
-      return context.json({ error: 'userId is required' }, 400);
+    const userId = context.get('userId');
+    // Looked for after reading the body: a reset can have removed the user meanwhile
+    const worker = findWorker(userId);
+    if (!worker) {
+      return answerSessionEnded(context);
     }
     if (!isPasswordChange(change)) {
       return context.json({ error: 'Current password and new password are required' }, 400);
-    }
-    // It can be missing with a user still logged in: a restart of the mock forgets the new accounts
-    const worker = workerDataListCopy.find(user => user.id === userId);
-    if (!worker) {
-      return context.json({ error: 'User not found' }, 404);
     }
     const error = getPasswordChangeError(change, worker.password);
     if (error) {
